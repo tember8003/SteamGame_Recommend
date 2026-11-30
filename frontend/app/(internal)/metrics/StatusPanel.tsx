@@ -31,9 +31,13 @@ function refCell(e: StatusEvent) {
 
 // 대시보드 조회와 따로 불러오는 운영 상태 영역이다, 토큰/401 처리는 page.tsx 의 공통 흐름을 그대로 쓴다
 // 실패해도 대시보드는 그대로 두고 이 영역에만 오류 문구를 보인다
+// 한 번 불러온 운영 상태를 수집 영역(view='collection')과 서버 영역(view='server')이 나눠 보여 준다
 export default function StatusPanel({
-  status, error, loading, onRefresh,
-}: { status: Status | null; error: string | null; loading: boolean; onRefresh: () => void }) {
+  view, status, error, loading, onRefresh,
+}: {
+  view: 'collection' | 'server';
+  status: Status | null; error: string | null; loading: boolean; onRefresh: () => void;
+}) {
   // 최근 목록이 비었을 때의 안내, 횟수도 비었으면 오류가 없는 것이고 횟수만 있으면 경로 없음(404)만 쌓인 것임
   const noRecentNote = status && status.errors.counts.length === 0
     ? '기동 이후 오류 없음'
@@ -41,7 +45,7 @@ export default function StatusPanel({
   return (
     <section aria-label="운영 상태">
       <div className={styles.statusHeader}>
-        <h2>운영 상태</h2>
+        <h2>{view === 'collection' ? '수집' : '서버, 오류'}</h2>
         <button type="button" className={styles.ghost} onClick={onRefresh} disabled={loading}>
           {loading ? '불러오는 중' : '새로고침'}
         </button>
@@ -50,11 +54,10 @@ export default function StatusPanel({
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       {!status && loading ? <p className={styles.note}>불러오는 중</p> : null}
 
-      {status ? (
-        <>
-          {/* 수집 경고가 가장 먼저 눈에 띄도록 서버 상태보다 위에 둔다 */}
-          <CollectionPanel collection={status.collection} />
+      {status && view === 'collection' ? <CollectionPanel collection={status.collection} /> : null}
 
+      {status && view === 'server' ? (
+        <>
           <div className={styles.two}>
             <div className={styles.card} aria-label="서버 상태">
               <h3>서버 상태</h3>

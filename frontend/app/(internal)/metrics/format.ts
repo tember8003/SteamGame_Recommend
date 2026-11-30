@@ -1,5 +1,5 @@
 import { genreName } from '@/lib/library/base';
-import type { CollectionJob } from './types';
+import type { CollectionJob, StatusCodeCount } from './types';
 
 // 숫자는 천 단위 쉼표, 비율은 소수 없는 퍼센트로 표기한다
 export const num = (n: number) => n.toLocaleString('ko-KR');
@@ -120,6 +120,12 @@ export const warningText = (w: { code: string; batchType: string | null }) => {
     default: return job ? `${w.code}(${job})` : w.code;
   }
 };
+
+// 기동 이후 오류 횟수 합계와 그중 5xx 합계, 횟수에는 경로 없음(404)도 섞여 있어 서버 탓인 5xx 를 따로 센다
+export const errorTotals = (counts: StatusCodeCount[]) => ({
+  total: counts.reduce((a, c) => a + c.count, 0),
+  server: counts.reduce((a, c) => a + (c.status >= 500 ? c.count : 0), 0),
+});
 
 // 긴 글을 max 글자에서 자르고 말줄임표를 붙인다, 전체 글은 호출부가 title 에 둔다
 export const truncate = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);

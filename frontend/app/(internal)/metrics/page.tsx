@@ -1,14 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { fetchDashboard, fetchStatus, DashboardAuthError } from "./api";
 import type { Dashboard, Range, Status } from "./types";
 import BarList from "./BarList";
+import ChapterNav from "./ChapterNav";
+import { chapterFromHash } from "./chapters";
+import type { ChapterId } from "./chapters";
 import Funnel from "./Funnel";
+import OverviewCards from "./OverviewCards";
 import StatusPanel from "./StatusPanel";
 import TrendChart from "./TrendChart";
 import TypeGrid from "./TypeGrid";
-import { CONTEXT_LABEL, CRIME_LABEL, FEATURE_LABEL, LEDGER_LABEL, libraryGenreLabel, num, pct, ratio } from "./format";
+import { CONTEXT_LABEL, CRIME_LABEL, errorTotals, FEATURE_LABEL, LEDGER_LABEL, libraryGenreLabel, num, pct, ratio } from "./format";
 import styles from "./dashboard.module.css";
 
 const TOKEN_KEY = "playloom_metrics_token";
@@ -17,7 +21,17 @@ const RANGES: { value: Range; label: string }[] = [
   { value: "30d", label: "30일" }, { value: "all", label: "전체" },
 ];
 
+// 지금 영역은 주소의 해시가 정한다, 상태를 따로 두지 않아 뒤로/앞으로 가기(hashchange)와 메뉴가 어긋나지 않게 함
+const subscribeHash = (onChange: () => void) => {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+};
+const readHash = () => window.location.hash;
+// 서버 렌더와 첫 하이드레이션은 해시를 모르므로 개요로 그린 뒤 해시의 영역으로 바꾼다
+const readServerHash = () => "";
+
 export default function MetricsPage() {
+  const chapter = chapterFromHash(useSyncExternalStore(subscribeHash, readHash, readServerHash));
   const [data, setData] = useState<Dashboard | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [range, setRange] = useState<Range>("7d");
@@ -37,6 +51,9 @@ export default function MetricsPage() {
   const statusRequestIdRef = useRef(0);
   // 화면 숫자가 실제로 보여 주는 기간이다, 실패하면 기간 버튼을 이 값으로 되돌린다
   const shownRangeRef = useRef<Range>("7d");
+  const shellRef = useRef<HTMLDivElement>(null);
+  // 카드로 영역을 열면 카드가 화면에서 사라져 초점이 페이지 처음으로 떨어지므로, 새 영역이 그려진 뒤 메뉴 버튼으로 옮긴다
+  const focusChapterRef = useRef<ChapterId | null>(null);
 
   // 대시보드와 운영 상태 둘 중 하나라도 401 을 받으면 토큰 화면으로 간다, 둘 다 같은 토큰을 쓰기 때문이다
   // 두 요청 번호를 함께 올려서, 이미 보낸 뒤 늦게 도착하는 반대쪽의 성공 응답이 토큰 화면을 다시 뒤집지 못하게 한다
@@ -140,6 +157,26 @@ export default function MetricsPage() {
     loadStatus(token);
   }
 
+  function chooseChapter(id: ChapterId) {
+    // 해시만 바꾸면 hashchange 로 화면이 따라온다, 같은 id 의 요소가 없어 브라우저가 스크롤을 옮기지 않음
+    if (id === chapter.id) return;
+    window.location.hash = id;
+    // 메뉴는 따라 내려오므로 아래까지 읽다가 영역을 바꾸면 새 영역이 중간부터 보인다, 내용 칸 위가 화면 밖일 때만 올림
+    const top = shellRef.current?.getBoundingClientRect().top ?? 0;
+    if (top < 0) window.scrollTo({ top: window.scrollY + top });
+  }
+
+  function openFromCard(id: ChapterId) {
+    focusChapterRef.current = id;
+    chooseChapter(id);
+  }
+
+  useEffect(() => {
+    if (focusChapterRef.current !== chapter.id) return;
+    focusChapterRef.current = null;
+    shellRef.current?.querySelector<HTMLElement>(`[data-chapter="${chapter.id}"]`)?.focus();
+  }, [chapter.id]);
+
   function forgetToken() {
     // 기다리던 응답이 지운 토큰으로 화면을 다시 띄우지 않게 번호를 올린다
     requestIdRef.current++;
@@ -177,114 +214,161 @@ export default function MetricsPage() {
   let meta = "";
   if (loading && d) meta = "불러오는 중";
   else if (d) meta = `${d.from} ~ ${d.to}${loadedAt ? ` 갱신 ${loadedAt.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}` : ""}`;
+  // 화면 숫자가 보여 주는 기간의 이름, 요청 중에 누른 버튼이 아니라 받은 응답의 기간을 쓴다
+  const shownRangeLabel = RANGES.find(r => r.value === d?.range)?.label ?? "";
+  const navAlerts: Partial<Record<ChapterId, string>> = {
+    collection: status && status.collection.warnings.length > 0 ? "경고 있음" : undefined,
+    server: status && errorTotals(status.errors.counts).server > 0 ? "5xx 오류 있음" : undefined,
+  };
 
   return (
     <main className={styles.page}>
       <header className={styles.topBar}>
         <h1 className={styles.title}>Playalike 관리자</h1>
-        <div className={styles.ranges} role="group" aria-label="기간">
-          {RANGES.map(r => (
-            <button key={r.value} type="button" aria-pressed={range === r.value} onClick={() => chooseRange(r.value)}>
-              {r.label}
-            </button>
-          ))}
-        </div>
-        <span className={styles.meta}>{meta}</span>
+        {chapter.usesRange ? (
+          <>
+            <div className={styles.ranges} role="group" aria-label="기간">
+              {RANGES.map(r => (
+                <button key={r.value} type="button" aria-pressed={range === r.value} onClick={() => chooseRange(r.value)}>
+                  {r.label}
+                </button>
+              ))}
+            </div>
+            <span className={styles.meta}>{meta}</span>
+          </>
+        ) : null}
         <button type="button" className={styles.ghost} onClick={forgetToken}>토큰 지우기</button>
       </header>
 
-      {error ? <p role="alert" className={styles.error}>{error}</p> : null}
-      {loading && !d ? <p className={styles.meta}>불러오는 중</p> : null}
+      <div className={styles.shell} ref={shellRef}>
+        <ChapterNav active={chapter.id} onSelect={chooseChapter} alerts={navAlerts} />
 
-      {d ? (
-        <>
-          <section className={styles.kpis} aria-label="요약">
-            <div data-testid="kpi-visitors"><span>방문자(명)</span><strong>{num(d.funnels.taste[0]?.visitors ?? 0)}</strong></div>
-            <div data-testid="kpi-testCompletes"><span>테스트 완료(회)</span><strong>{num(sum("testCompletes"))}</strong></div>
-            <div data-testid="kpi-libraryCompletes"><span>분석 완료(회)</span><strong>{num(sum("libraryCompletes"))}</strong></div>
-            <div data-testid="kpi-shareClicks"><span>공유(회)</span><strong>{num(shareClicks)}</strong></div>
-          </section>
-          <p className={styles.note}>요약의 방문자는 사람 수, 나머지는 횟수입니다. 퍼널은 모두 사람 수입니다</p>
+        <div className={styles.content}>
+          {/* 대시보드 오류와 첫 로딩 표시는 기간을 쓰는 영역에서만 보인다, 수집과 서버 영역은 운영 상태만 보여 줌 */}
+          {chapter.usesRange && error ? <p role="alert" className={styles.error}>{error}</p> : null}
+          {chapter.usesRange && loading && !d ? <p className={styles.meta}>불러오는 중</p> : null}
 
-          <section className={styles.card}>
-            <h2>하루별 추이</h2>
-            <TrendChart days={d.trend} />
-          </section>
+          {chapter.id === "overview" ? (
+            <>
+              {/* 새로고침 버튼은 수집, 서버 영역에만 있어 개요에서도 다시 부를 수 있게 둔다 */}
+              {statusError ? (
+                <div className={styles.retryRow}>
+                  <p role="alert" className={styles.error}>{statusError}</p>
+                  <button type="button" className={styles.ghost} onClick={refreshStatus} disabled={statusLoading}
+                    aria-label="운영 상태 다시 불러오기">다시 불러오기</button>
+                </div>
+              ) : null}
+              <OverviewCards
+                dashboard={d} dashboardLoading={loading} dashboardError={error} rangeLabel={shownRangeLabel}
+                status={status} statusLoading={statusLoading} statusError={statusError} onSelect={openFromCard}
+              />
+              {d ? (
+                <>
+                  <section className={styles.kpis} aria-label="요약">
+                    <div data-testid="kpi-visitors"><span>방문자(명)</span><strong>{num(d.funnels.taste[0]?.visitors ?? 0)}</strong></div>
+                    <div data-testid="kpi-testCompletes"><span>테스트 완료(회)</span><strong>{num(sum("testCompletes"))}</strong></div>
+                    <div data-testid="kpi-libraryCompletes"><span>분석 완료(회)</span><strong>{num(sum("libraryCompletes"))}</strong></div>
+                    <div data-testid="kpi-shareClicks"><span>공유(회)</span><strong>{num(shareClicks)}</strong></div>
+                  </section>
+                  <p className={styles.note}>요약의 방문자는 사람 수, 나머지는 횟수입니다. 퍼널은 모두 사람 수입니다</p>
+                </>
+              ) : null}
+            </>
+          ) : null}
 
-          <div className={styles.two}>
-            <div className={styles.card}><Funnel title="취향 테스트 퍼널" steps={d.funnels.taste} /></div>
-            <div className={styles.card}><Funnel title="라이브러리 분석 퍼널" steps={d.funnels.library} /></div>
-          </div>
-          <p className={styles.note}>퍼널은 앞 단계를 거치지 않고 들어온 사람도 셉니다. 사람 수는 브라우저 기준입니다</p>
+          {chapter.id === "visits" && d ? (
+            <>
+              <section className={styles.card}>
+                <h2>하루별 추이</h2>
+                <TrendChart days={d.trend} />
+              </section>
 
-          <section className={styles.card} aria-label="결과 분포">
-            <h2>결과 분포</h2>
-            <h3>기능 선택</h3>
-            <BarList ariaLabel="기능 선택" items={d.distribution.features.map(f => ({
-              label: FEATURE_LABEL[f.code] ?? f.code, value: f.count, note: pct(f.count, featureTotal),
-            }))} />
-            <div className={styles.two}>
-              <div><h3>취향 유형</h3><TypeGrid counts={d.distribution.tasteTypes} /></div>
-              <div>
-                <h3>라이브러리 판정</h3>
-                {recordedSince === null ? <p className={styles.note}>판정 기록 없음</p> : (
-                  <>
-                    {recordedSince > d.from ? <p className={styles.note}>{recordedSince} 전의 분석에는 판정 기록이 없음</p> : null}
-                    <BarList title="장부" ariaLabel="장부 판정" items={d.distribution.libraryLedger.map(c => ({
-                      label: LEDGER_LABEL[c.code] ?? c.code, code: c.code, value: c.count,
-                    }))} />
-                    <BarList title="판결문" ariaLabel="판결문 판정" items={d.distribution.libraryCrime.map(c => ({
-                      label: CRIME_LABEL[c.code] ?? c.code, code: c.code, value: c.count,
-                    }))} />
-                    <BarList title="장르" ariaLabel="장르 거점" items={d.distribution.libraryGenre.map(c => ({
-                      label: libraryGenreLabel(c.code), code: c.code, value: c.count,
-                    }))} />
-                  </>
-                )}
+              <div className={styles.two}>
+                <div className={styles.card}><Funnel title="취향 테스트 퍼널" steps={d.funnels.taste} /></div>
+                <div className={styles.card}><Funnel title="라이브러리 분석 퍼널" steps={d.funnels.library} /></div>
               </div>
-            </div>
-          </section>
+              <p className={styles.note}>퍼널은 앞 단계를 거치지 않고 들어온 사람도 셉니다. 사람 수는 브라우저 기준입니다</p>
+            </>
+          ) : null}
 
-          <div className={styles.two}>
-            <section className={styles.card} aria-label="공유">
-              <h2>공유</h2>
-              <table className={styles.table}>
-                <thead><tr><th>대상</th><th>링크</th><th>이미지</th><th>유입</th><th>유입/클릭</th></tr></thead>
-                <tbody>
-                  {([["취향", d.shares.taste], ["라이브러리", d.shares.library]] as const).map(([name, s]) => (
-                    <tr key={name}><td>{name}</td><td>{num(s.linkClicks)}</td><td>{num(s.imageClicks)}</td>
-                      <td>{num(s.inflows)}</td><td>{ratio(s.inflowPerClick)}</td></tr>
-                  ))}
-                </tbody>
-              </table>
+          {chapter.id === "results" && d ? (
+            <section className={styles.card} aria-label="결과 분포">
+              <h2>결과 분포</h2>
+              <h3>기능 선택</h3>
+              <BarList ariaLabel="기능 선택" items={d.distribution.features.map(f => ({
+                label: FEATURE_LABEL[f.code] ?? f.code, value: f.count, note: pct(f.count, featureTotal),
+              }))} />
+              <div className={styles.two}>
+                <div><h3>취향 유형</h3><TypeGrid counts={d.distribution.tasteTypes} /></div>
+                <div>
+                  <h3>라이브러리 판정</h3>
+                  {recordedSince === null ? <p className={styles.note}>판정 기록 없음</p> : (
+                    <>
+                      {recordedSince > d.from ? <p className={styles.note}>{recordedSince} 전의 분석에는 판정 기록이 없음</p> : null}
+                      <BarList title="장부" ariaLabel="장부 판정" items={d.distribution.libraryLedger.map(c => ({
+                        label: LEDGER_LABEL[c.code] ?? c.code, code: c.code, value: c.count,
+                      }))} />
+                      <BarList title="판결문" ariaLabel="판결문 판정" items={d.distribution.libraryCrime.map(c => ({
+                        label: CRIME_LABEL[c.code] ?? c.code, code: c.code, value: c.count,
+                      }))} />
+                      <BarList title="장르" ariaLabel="장르 거점" items={d.distribution.libraryGenre.map(c => ({
+                        label: libraryGenreLabel(c.code), code: c.code, value: c.count,
+                      }))} />
+                    </>
+                  )}
+                </div>
+              </div>
             </section>
-            <section className={styles.card} aria-label="추천 반응">
-              <h2>추천 반응</h2>
-              <table className={styles.table}>
-                <thead><tr><th>경로</th><th>노출</th><th>좋아요</th><th>싫어요</th><th>클릭</th><th>좋아요율</th></tr></thead>
-                <tbody>
-                  {d.recommendations.contexts.map(c => (
-                    <tr key={c.context}><td title={c.context}>{CONTEXT_LABEL[c.context] ?? c.context}</td><td>{num(c.impressions)}</td><td>{num(c.up)}</td>
-                      <td>{num(c.down)}</td><td>{num(c.click)}</td><td>{ratio(c.impressions > 0 ? c.upRate : null)}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-              <h3>노출 상위 게임</h3>
-              {d.recommendations.topGames.length === 0 ? (
-                <p className={styles.note}>아직 노출 데이터가 없습니다</p>
-              ) : (
-                <ol className={styles.topGames}>
-                  {d.recommendations.topGames.map(g => (
-                    <li key={g.appid}><span>{g.name ?? `appid ${g.appid}`}</span><span>{num(g.impressions)}</span></li>
-                  ))}
-                </ol>
-              )}
-            </section>
-          </div>
-        </>
-      ) : null}
+          ) : null}
 
-      <StatusPanel status={status} error={statusError} loading={statusLoading} onRefresh={refreshStatus} />
+          {chapter.id === "recommend" && d ? (
+            <>
+              <section className={styles.card} aria-label="추천 반응">
+                <h2>추천 반응</h2>
+                <table className={styles.table}>
+                  <thead><tr><th>경로</th><th>노출</th><th>좋아요</th><th>싫어요</th><th>클릭</th><th>좋아요율</th></tr></thead>
+                  <tbody>
+                    {d.recommendations.contexts.map(c => (
+                      <tr key={c.context}><td title={c.context}>{CONTEXT_LABEL[c.context] ?? c.context}</td><td>{num(c.impressions)}</td><td>{num(c.up)}</td>
+                        <td>{num(c.down)}</td><td>{num(c.click)}</td><td>{ratio(c.impressions > 0 ? c.upRate : null)}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+              <div className={styles.two}>
+                <section className={styles.card} aria-label="노출 상위 게임">
+                  <h2>노출 상위 게임</h2>
+                  {d.recommendations.topGames.length === 0 ? (
+                    <p className={styles.note}>아직 노출 데이터가 없습니다</p>
+                  ) : (
+                    <ol className={styles.topGames}>
+                      {d.recommendations.topGames.map(g => (
+                        <li key={g.appid}><span>{g.name ?? `appid ${g.appid}`}</span><span>{num(g.impressions)}</span></li>
+                      ))}
+                    </ol>
+                  )}
+                </section>
+                <section className={styles.card} aria-label="공유">
+                  <h2>공유</h2>
+                  <table className={styles.table}>
+                    <thead><tr><th>대상</th><th>링크</th><th>이미지</th><th>유입</th><th>유입/클릭</th></tr></thead>
+                    <tbody>
+                      {([["취향", d.shares.taste], ["라이브러리", d.shares.library]] as const).map(([name, s]) => (
+                        <tr key={name}><td>{name}</td><td>{num(s.linkClicks)}</td><td>{num(s.imageClicks)}</td>
+                          <td>{num(s.inflows)}</td><td>{ratio(s.inflowPerClick)}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              </div>
+            </>
+          ) : null}
+
+          {chapter.id === "collection" || chapter.id === "server" ? (
+            <StatusPanel view={chapter.id} status={status} error={statusError} loading={statusLoading} onRefresh={refreshStatus} />
+          ) : null}
+        </div>
+      </div>
     </main>
   );
 }
