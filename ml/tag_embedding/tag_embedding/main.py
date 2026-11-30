@@ -47,7 +47,8 @@ def run(store, config: Config, train=train_one, log=print) -> int:
             note += f" gate=fail min={config.min_auc}, not written"
             log(note)
             if log_id is not None:
-                store.finish_log(log_id, 0, 1, note)
+                # 관리자 대시보드와 디스코드 알림은 note 가 FAILED: 로 시작할 때만 실패로 보므로, 다른 배치처럼 앞에 붙인다
+                store.finish_log(log_id, 0, 1, "FAILED: " + note)
             return 1
         if config.dry_run:
             log(note + " gate=pass dry-run, not written")
@@ -60,7 +61,7 @@ def run(store, config: Config, train=train_one, log=print) -> int:
         return 0
     except Exception as e:
         if log_id is not None:
-            store.finish_log(log_id, 0, 1, f"error={type(e).__name__}: {e}"[:500])
+            store.finish_log(log_id, 0, 1, f"FAILED: error={type(e).__name__}: {e}"[:500])
         raise
 
 
