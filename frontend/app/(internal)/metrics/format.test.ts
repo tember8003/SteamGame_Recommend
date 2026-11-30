@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatKst, formatKstShort, jobLabel, jobState, libraryGenreLabel, truncate, warningText } from './format';
+import { errorTotals, formatKst, formatKstShort, jobLabel, jobState, libraryGenreLabel, truncate, warningText } from './format';
 import type { CollectionJob } from './types';
 
 describe('libraryGenreLabel', () => {
@@ -99,6 +99,20 @@ describe('warningText', () => {
   it('falls back to the raw code for an unknown warning', () => {
     expect(warningText({ code: 'NEW_CODE', batchType: null })).toBe('NEW_CODE');
     expect(warningText({ code: 'NEW_CODE', batchType: 'tag_embedding' })).toBe('NEW_CODE(GNN 학습)');
+  });
+});
+
+describe('errorTotals', () => {
+  it('sums every count and the 5xx counts separately', () => {
+    expect(errorTotals([
+      { status: 500, errorCode: 'INTERNAL_ERROR', count: 3 },
+      { status: 503, errorCode: 'UPSTREAM_DOWN', count: 1 },
+      { status: 404, errorCode: 'NOT_FOUND', count: 5 },
+    ])).toEqual({ total: 9, server: 4 });
+  });
+
+  it('is zero for no errors', () => {
+    expect(errorTotals([])).toEqual({ total: 0, server: 0 });
   });
 });
 

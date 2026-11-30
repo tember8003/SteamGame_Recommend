@@ -9,6 +9,9 @@
   --baseline: #383835;
   --accent: #3987e5;
   --critical: #d03b3b;
+  /* 상태 카드 색, 5xx 는 빨강보다 한 단계 낮은 주의로, 경고 없음은 초록으로 구분한다 */
+  --warning: #d9a23b;
+  --good: #3fa56b;
 
   width: 100%;
   max-width: 1200px;
@@ -371,13 +374,13 @@
   color: var(--ink-secondary);
 }
 
-/* 운영 상태 영역, 대시보드 아래 따로 둔다 */
+/* 운영 상태 영역의 제목 줄, 수집과 서버 영역 맨 위에 새로고침 버튼과 함께 둔다 */
 .statusHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin: 32px 0 16px;
+  margin: 0 0 16px;
 }
 
 .statusHeader h2 {
@@ -463,6 +466,217 @@
 
 .badgeIdle {
   color: var(--ink-muted);
+}
+
+/* 영역 메뉴와 내용 칸, 내용 칸을 minmax(0, 1fr) 로 둬야 넓은 표가 화면 밖으로 페이지를 밀지 않는다 */
+.shell {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.content {
+  min-width: 0;
+}
+
+.chapterNav {
+  position: sticky;
+  top: 16px;
+}
+
+.chapterNav ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.chapterNav button {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-secondary);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chapterNav button:hover {
+  background: var(--surface-1);
+  color: var(--ink);
+}
+
+/* 지금 영역은 왼쪽 강조선으로 표시한다, 좁은 화면에서는 아래 강조선으로 바뀜 */
+.chapterNav button[aria-current="page"] {
+  background: var(--surface-1);
+  border-color: var(--border);
+  color: var(--ink);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.chapterNav button:focus-visible,
+.statCard:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--critical);
+}
+
+/* 화면에는 숨기고 화면 읽기 프로그램만 읽게 한다 */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 개요의 상태 카드, 위쪽 색 띠와 옅은 바탕색으로 상태를 보이고 누르면 관련 영역으로 간다 */
+.statCards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.statCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--baseline);
+  background: var(--surface-1);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.statCard:hover {
+  border-color: var(--ink-muted);
+}
+
+.statCard[data-tone="bad"] {
+  border-top-color: var(--critical);
+  background: color-mix(in srgb, var(--critical) 12%, var(--surface-1));
+}
+
+.statCard[data-tone="warn"] {
+  border-top-color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 12%, var(--surface-1));
+}
+
+.statCard[data-tone="good"] {
+  border-top-color: var(--good);
+  background: color-mix(in srgb, var(--good) 10%, var(--surface-1));
+}
+
+.statLabel {
+  color: var(--ink-secondary);
+  font-size: 0.85rem;
+}
+
+.statValue {
+  font-size: 1.6rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.statCard[data-tone="bad"] .statValue {
+  color: var(--critical);
+}
+
+.statCard[data-tone="warn"] .statValue {
+  color: var(--warning);
+}
+
+.statSub {
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+/* 왼쪽 메뉴가 180px 을 차지해 내용 칸이 좁아지므로 두 칸 배치는 1000px 아래에서 한 칸으로 접는다, 접지 않으면 공유 표가 카드 밖으로 넘침 */
+@media (max-width: 1000px) {
+  .content .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.retryRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.retryRow .error {
+  margin: 0;
+}
+
+/* 좁은 화면에서는 왼쪽 메뉴를 위쪽 가로 탭으로 바꾼다, 탭 줄만 옆으로 스크롤되고 페이지는 스크롤되지 않음 */
+@media (max-width: 768px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  /* relative 는 탭의 offsetLeft 를 탭 줄 기준으로 재려고 둔다(ChapterNav.tsx) */
+  .chapterNav {
+    position: relative;
+    top: auto;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--baseline) transparent;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .chapterNav ul {
+    flex-direction: row;
+    width: max-content;
+  }
+
+  .chapterNav button {
+    width: auto;
+    padding: 8px 12px;
+    border-radius: 8px 8px 0 0;
+  }
+
+  .chapterNav button[aria-current="page"] {
+    border-color: transparent;
+    box-shadow: inset 0 -3px 0 var(--accent);
+  }
+
+  .statCards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
 }
 
 @media (max-width: 720px) {
