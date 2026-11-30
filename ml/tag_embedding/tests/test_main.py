@@ -71,6 +71,8 @@ def test_gate_failure_skips_write():
     _, processed, failed, note = store.finished[0]
     assert (processed, failed) == (0, 1)
     assert "gate=fail" in note
+    # FAILED: 로 시작하지 않으면 대시보드가 실패를 성공으로 보아, 매주 실패해도 경고가 뜨지 않는다
+    assert note.startswith("FAILED: ")
 
 
 def test_dry_run_writes_nothing():
@@ -149,4 +151,5 @@ def test_error_is_recorded_and_reraised():
     _, processed, failed, note = store.finished[0]
     assert (processed, failed) == (0, 1)
     assert "MemoryError" in note
+    assert note.startswith("FAILED: ")
     assert store.written is None
