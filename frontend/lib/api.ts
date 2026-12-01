@@ -117,6 +117,11 @@ export const recommendMatch = (options: MatchOptions) =>
   postJson<MatchResult>('/api/recommend/match', {
     rawText: options.rawText,
     budgetUsd: options.budgetUsd ?? null,
+    budgetKrw: options.budgetKrw ?? null,
+    currency: options.currency ?? 'USD',
+    onSale: options.onSale ?? false,
+    deckOk: options.deckOk ?? false,
+    hiddenGem: options.hiddenGem ?? false,
     players: options.players ?? null,
     review: options.review,
     korean: options.korean ?? null,

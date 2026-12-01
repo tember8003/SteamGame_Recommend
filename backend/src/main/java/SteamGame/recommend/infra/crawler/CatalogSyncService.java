@@ -30,20 +30,24 @@ public class CatalogSyncService {
     private final CatalogUpsertRepository upsert;
     private final JdbcTemplate jdbc;
     private final CrawlerProperties props;
+    private final KrwPriceSyncService krwPrices;
 
     public CatalogSyncService(SteamWebApiClient client, StoreItemParser parser,
-                              CatalogUpsertRepository upsert, JdbcTemplate jdbc, CrawlerProperties props) {
+                              CatalogUpsertRepository upsert, JdbcTemplate jdbc, CrawlerProperties props,
+                              KrwPriceSyncService krwPrices) {
         this.client = client;
         this.parser = parser;
         this.upsert = upsert;
         this.jdbc = jdbc;
         this.props = props;
+        this.krwPrices = krwPrices;
     }
 
     public SyncResult runSync() {
         Long logId = startCrawlLog();
         int pages = 0, saved = 0, failed = 0, skipped = 0, unknownTags = 0;
         StopReason reason = null;
+        int krw;
         try {
             Map<Integer, String> tagNames = parser.parseTagList(client.fetchTagList());
             // 이름표 없이 저장하면 게임마다 태그가 통째로 비어 버리므로 시작 전에 멈춤
@@ -106,6 +110,8 @@ public class CatalogSyncService {
             if (saved == 0) {
                 throw new IllegalStateException(pages + " 페이지를 돌았는데 리뷰 기준을 넘는 게임이 하나도 없음");
             }
+            // 달러 가격을 다 쓴 뒤 원화 가격을 덮음, 실패하면 작업 전체를 실패로 남겨 알림이 가게 함
+            krw = krwPrices.run();
         } catch (RuntimeException ex) {
             log.error("steam catalog sync failed", ex);
             finishCrawlLog(logId, saved, failed + 1, "FAILED: " + ex.getMessage());
@@ -113,7 +119,7 @@ public class CatalogSyncService {
         }
 
         finishCrawlLog(logId, saved, failed, "pages=" + pages + " stop=" + reason.label()
-                + " skipped=" + skipped + " unknownTags=" + unknownTags);
+                + " skipped=" + skipped + " unknownTags=" + unknownTags + " krw=" + krw);
         return new SyncResult(pages, saved, failed, reason);
     }
 

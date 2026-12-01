@@ -255,17 +255,11 @@ public class MatchService {
     }
 
     // 리뷰 하한과 제외 appid 만 바꾼 사본을 만듦, 나머지 필터는 원본 그대로 유지해 조건 위반을 막음
+    // toBuilder 로 전체를 복사해 칸이 늘어도 폴백 단계에서 필터가 풀리지 않게 함
     private RecommendationCriteria withExcludeAndReview(RecommendationCriteria c, int review, Set<Long> excludeAppids) {
-        return RecommendationCriteria.builder()
-                .players(c.getPlayers())
-                .budgetCents(c.getBudgetCents())
-                .moodText(c.getMoodText())
-                .excludeTags(c.getExcludeTags())
+        return c.toBuilder()
                 .review(review)
-                .korean(c.getKorean())
-                .free(c.getFree())
                 .excludeAppids(excludeAppids)
-                .nlParseFailed(c.isNlParseFailed())
                 .build();
     }
 

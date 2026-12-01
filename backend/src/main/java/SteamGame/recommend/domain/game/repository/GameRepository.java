@@ -143,6 +143,26 @@ public interface GameRepository extends JpaRepository<Game, Long> {
                                       @Param("excludeCount") int excludeCount,
                                       @Param("k") int k);
 
+    // 최적 매칭의 추가 필터, 두 매칭 쿼리가 같은 조건을 쓰도록 한곳에 둠
+    // 예산은 budgetKrw 로 원화와 달러 칸 중 하나와 비교하고, 종료 시각이 지난 할인은 원래 가격으로 봐 끝난 세일가로 예산을 통과하지 않게 함
+    // onSale 은 saleKrw 로 고른 통화 칸에 원래 가격이 있고 그 통화의 할인이 아직 끝나지 않은 게임만 남김
+    // deckOk 는 스팀 덱 등급이 플레이 가능(2) 이상인 게임만, hiddenGem 은 리뷰 수가 적고 긍정 비율이 높은 게임만 남김
+    String MATCH_FILTERS = """
+        AND (:budgetCents IS NULL OR g.is_free = true OR (
+            CASE WHEN :budgetKrw THEN
+                CASE WHEN g.original_price_krw IS NOT NULL AND g.discount_end_at_krw <= now()
+                     THEN g.original_price_krw ELSE g.price_krw END
+            ELSE
+                CASE WHEN g.original_price IS NOT NULL AND g.discount_end_at <= now()
+                     THEN g.original_price ELSE g.price END
+            END) <= :budgetCents)
+        AND (:onSale = false OR (CASE WHEN :saleKrw
+            THEN g.original_price_krw IS NOT NULL AND (g.discount_end_at_krw IS NULL OR g.discount_end_at_krw > now())
+            ELSE g.original_price IS NOT NULL AND (g.discount_end_at IS NULL OR g.discount_end_at > now()) END))
+        AND (:deckOk = false OR g.deck_compat >= 2)
+        AND (:hiddenGem = false OR (r.total_reviews <= :gemMaxReviews AND r.positive_percentage >= :gemMinPositive))
+    """;
+
     // 예산과 코옵 하드필터를 더한 임베딩 최근접 정렬, 예산 지정 시 price가 null인 게임은 무료가 아니면 자동 제외됨
     // requireCoop=false면 coopTags에 sentinel(__none__)을 바인딩해 IN()이 비는 상황을 피함
     @Query(value = """
@@ -152,7 +172,6 @@ public interface GameRepository extends JpaRepository<Game, Long> {
         AND r.total_reviews >= :review
         AND (:korean IS NULL OR g.korean_support = :korean)
         AND (:free IS NULL OR g.is_free = :free)
-        AND (:budgetCents IS NULL OR g.is_free = true OR g.price <= :budgetCents)
         AND (
             :requireCoop = false
             OR EXISTS (
@@ -174,31 +193,46 @@ public interface GameRepository extends JpaRepository<Game, Long> {
                   AND t2.name IN (:excludedTag)
             )
         )
+    """ + MATCH_FILTERS + """
     ORDER BY g.embedding <=> CAST(:qvec AS vector)
     LIMIT :k
 """, nativeQuery = true)
-    List<Game> findMatchNearest(@Param("qvec") String qvec,
-                                 @Param("review") int review,
-                                 @Param("korean") Boolean korean,
-                                 @Param("free") Boolean free,
-                                 @Param("budgetCents") Integer budgetCents,
-                                 @Param("requireCoop") boolean requireCoop,
-                                 @Param("coopTags") List<String> coopTags,
-                                 @Param("excludeAppids") List<Long> excludeAppids,
-                                 @Param("excludeCount") int excludeCount,
-                                 @Param("excludedCheck") boolean excludedCheck,
-                                 @Param("excludedTag") List<String> excludedTag,
-                                 @Param("k") int k);
+    List<Game> findMatchNearestFiltered(@Param("qvec") String qvec,
+                                        @Param("review") int review,
+                                        @Param("korean") Boolean korean,
+                                        @Param("free") Boolean free,
+                                        @Param("budgetCents") Integer budgetCents,
+                                        @Param("budgetKrw") boolean budgetKrw,
+                                        @Param("requireCoop") boolean requireCoop,
+                                        @Param("coopTags") List<String> coopTags,
+                                        @Param("excludeAppids") List<Long> excludeAppids,
+                                        @Param("excludeCount") int excludeCount,
+                                        @Param("excludedCheck") boolean excludedCheck,
+                                        @Param("excludedTag") List<String> excludedTag,
+                                        @Param("onSale") boolean onSale,
+                                        @Param("saleKrw") boolean saleKrw,
+                                        @Param("deckOk") boolean deckOk,
+                                        @Param("hiddenGem") boolean hiddenGem,
+                                        @Param("gemMaxReviews") int gemMaxReviews,
+                                        @Param("gemMinPositive") int gemMinPositive,
+                                        @Param("k") int k);
+
+    // 추가 필터를 모두 끈 예전 호출 모양, 예산은 달러 칸과 비교함
+    default List<Game> findMatchNearest(String qvec, int review, Boolean korean, Boolean free, Integer budgetCents,
+                                        boolean requireCoop, List<String> coopTags, List<Long> excludeAppids,
+                                        int excludeCount, boolean excludedCheck, List<String> excludedTag, int k) {
+        return findMatchNearestFiltered(qvec, review, korean, free, budgetCents, false, requireCoop, coopTags,
+                excludeAppids, excludeCount, excludedCheck, excludedTag, false, false, false, false, 0, 0, k);
+    }
 
     // 예산과 코옵 하드필터를 더한 품질(리뷰 수) 정렬, 임베딩이 없는 게임도 후보에 포함됨
-    // 예산, 코옵, 제외 가드는 findMatchNearest와 동일함
+    // 예산, 코옵, 제외 가드와 추가 필터는 findMatchNearestFiltered 와 동일함
     @Query(value = """
     SELECT g.* FROM games g
     INNER JOIN reviews r ON g.appid = r.appid
     WHERE r.total_reviews >= :review
         AND (:korean IS NULL OR g.korean_support = :korean)
         AND (:free IS NULL OR g.is_free = :free)
-        AND (:budgetCents IS NULL OR g.is_free = true OR g.price <= :budgetCents)
         AND (
             :requireCoop = false
             OR EXISTS (
@@ -220,19 +254,35 @@ public interface GameRepository extends JpaRepository<Game, Long> {
                   AND t2.name IN (:excludedTag)
             )
         )
+    """ + MATCH_FILTERS + """
     ORDER BY g.review_count DESC NULLS LAST
     LIMIT :k
 """, nativeQuery = true)
-    List<Game> findMatchByQuality(@Param("review") int review,
-                                   @Param("korean") Boolean korean,
-                                   @Param("free") Boolean free,
-                                   @Param("budgetCents") Integer budgetCents,
-                                   @Param("requireCoop") boolean requireCoop,
-                                   @Param("coopTags") List<String> coopTags,
-                                   @Param("excludeAppids") List<Long> excludeAppids,
-                                   @Param("excludeCount") int excludeCount,
-                                   @Param("excludedCheck") boolean excludedCheck,
-                                   @Param("excludedTag") List<String> excludedTag,
-                                   @Param("k") int k);
+    List<Game> findMatchByQualityFiltered(@Param("review") int review,
+                                          @Param("korean") Boolean korean,
+                                          @Param("free") Boolean free,
+                                          @Param("budgetCents") Integer budgetCents,
+                                          @Param("budgetKrw") boolean budgetKrw,
+                                          @Param("requireCoop") boolean requireCoop,
+                                          @Param("coopTags") List<String> coopTags,
+                                          @Param("excludeAppids") List<Long> excludeAppids,
+                                          @Param("excludeCount") int excludeCount,
+                                          @Param("excludedCheck") boolean excludedCheck,
+                                          @Param("excludedTag") List<String> excludedTag,
+                                          @Param("onSale") boolean onSale,
+                                          @Param("saleKrw") boolean saleKrw,
+                                          @Param("deckOk") boolean deckOk,
+                                          @Param("hiddenGem") boolean hiddenGem,
+                                          @Param("gemMaxReviews") int gemMaxReviews,
+                                          @Param("gemMinPositive") int gemMinPositive,
+                                          @Param("k") int k);
+
+    // 추가 필터를 모두 끈 예전 호출 모양, 예산은 달러 칸과 비교함
+    default List<Game> findMatchByQuality(int review, Boolean korean, Boolean free, Integer budgetCents,
+                                          boolean requireCoop, List<String> coopTags, List<Long> excludeAppids,
+                                          int excludeCount, boolean excludedCheck, List<String> excludedTag, int k) {
+        return findMatchByQualityFiltered(review, korean, free, budgetCents, false, requireCoop, coopTags,
+                excludeAppids, excludeCount, excludedCheck, excludedTag, false, false, false, false, 0, 0, k);
+    }
 
 }

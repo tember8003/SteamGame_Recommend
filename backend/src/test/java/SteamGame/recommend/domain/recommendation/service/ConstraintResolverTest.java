@@ -1,5 +1,6 @@
 package SteamGame.recommend.domain.recommendation.service;
 
+import SteamGame.recommend.domain.game.GamePrice;
 import SteamGame.recommend.domain.recommendation.dto.MatchRequestDTO;
 import SteamGame.recommend.domain.recommendation.dto.ParsedConstraints;
 import SteamGame.recommend.domain.recommendation.dto.RecommendationCriteria;
@@ -180,5 +181,57 @@ class ConstraintResolverTest {
 
         assertThat(c.isNlParseFailed()).isFalse();
         verify(cache, never()).cacheConstraints(any(), any());
+    }
+    // 원화 화면에서 원화 예산을 적으면 원화 칸과 견주고, 추가 필터 세 개도 조건으로 옮긴다
+    @Test
+    void krwFormBudget_comparesKrwColumn_andCarriesFilters() {
+        MatchRequestDTO req = new MatchRequestDTO();
+        req.setCurrency("KRW");
+        req.setBudgetKrw(20000);
+        req.setOnSale(true);
+        req.setDeckOk(true);
+        req.setHiddenGem(true);
+
+        RecommendationCriteria c = resolver.resolve(req);
+
+        assertThat(c.getBudgetCents()).isEqualTo(2_000_000);
+        assertThat(c.getBudgetCurrency()).isEqualTo(GamePrice.Currency.KRW);
+        assertThat(c.getCurrency()).isEqualTo(GamePrice.Currency.KRW);
+        assertThat(c.isOnSale()).isTrue();
+        assertThat(c.isDeckOk()).isTrue();
+        assertThat(c.isHiddenGem()).isTrue();
+    }
+
+    // 자연어 파서는 예산을 달러로 주므로 원화 화면이라도 달러 칸과 견준다
+    @Test
+    void parsedBudgetOnKrwScreen_staysUsd() {
+        when(cache.getCachedConstraints(any())).thenReturn(null);
+        when(parser.parseConstraints(any())).thenReturn(new ParsedConstraints(null, 15, null, null, List.of()));
+        MatchRequestDTO req = new MatchRequestDTO();
+        req.setCurrency("KRW");
+        req.setRawText("2만원 이하");
+
+        RecommendationCriteria c = resolver.resolve(req);
+
+        assertThat(c.getBudgetCents()).isEqualTo(1500);
+        assertThat(c.getBudgetCurrency()).isEqualTo(GamePrice.Currency.USD);
+        assertThat(c.getCurrency()).isEqualTo(GamePrice.Currency.KRW);
+    }
+
+    // 통화를 안 보내는 예전 화면은 달러 그대로, 필터는 모두 꺼진다
+    @Test
+    void noCurrency_defaultsToUsd_withFiltersOff() {
+        MatchRequestDTO req = new MatchRequestDTO();
+        req.setBudgetUsd(20);
+        req.setBudgetKrw(99999);
+
+        RecommendationCriteria c = resolver.resolve(req);
+
+        assertThat(c.getBudgetCents()).isEqualTo(2000);
+        assertThat(c.getBudgetCurrency()).isEqualTo(GamePrice.Currency.USD);
+        assertThat(c.getCurrency()).isEqualTo(GamePrice.Currency.USD);
+        assertThat(c.isOnSale()).isFalse();
+        assertThat(c.isDeckOk()).isFalse();
+        assertThat(c.isHiddenGem()).isFalse();
     }
 }

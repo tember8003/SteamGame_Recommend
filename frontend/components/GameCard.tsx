@@ -6,6 +6,8 @@ import type { FeedbackContext, MatchExplanation, SteamApp } from "@/lib/types";
 import { sgrFeedback } from "@/lib/feedback";
 import { describeReason, describeCaveat } from "@/lib/explanations";
 import { useT } from "@/lib/i18n/useT";
+import { useLocale } from "@/lib/i18n/LocaleProvider";
+import { currencyFor, formatMoney, pickPrice } from "@/lib/price";
 import { siSteam } from "simple-icons";
 import styles from "./GameCard.module.css";
 
@@ -33,6 +35,17 @@ export default function GameCard({
   const cls = [styles.card, className].filter(Boolean).join(" ");
 
   const t = useT();
+  const locale = useLocale();
+
+  // 화면 언어의 통화로 가격을 고름, 그 통화 가격을 모르면 가격 줄을 숨김
+  const currency = currencyFor(locale);
+  const price = game.free ? null : pickPrice(game, currency);
+  // 반올림해 0% 인 할인은 백엔드가 할인율을 비워 보냄, 혹시 0 이 와도 '-0%' 를 그리지 않게 한 번 더 거름
+  const onSale = price != null && price.originalCents != null && (price.discountPct ?? 0) > 0;
+  // 덱 등급은 플레이 가능(2) 이상만 배지로 보여 줌, 미지원과 미확인은 굳이 표시하지 않음
+  const deckLabel =
+    game.deckCompat === 3 ? t("gameCard.deckVerified") : game.deckCompat === 2 ? t("gameCard.deckPlayable") : null;
+  const hasMeta = game.free || price != null || deckLabel != null;
 
   // 코드를 문구로 옮기고 미지 코드(null)는 걸러냄, 문구는 항상 텍스트 렌더만 씀
   const reasonTexts = (explanation?.reasons ?? [])
@@ -79,6 +92,22 @@ export default function GameCard({
 
       <div className={styles.body}>
         <h3 className={styles.title}>{game.name}</h3>
+
+        {hasMeta ? (
+          <div className={styles.meta}>
+            {game.free ? <span className={styles.finalPrice}>{t("gameCard.free")}</span> : null}
+            {price ? (
+              <span className={styles.price}>
+                {onSale ? <span className={styles.discount}>-{price.discountPct}%</span> : null}
+                {onSale ? (
+                  <s className={styles.originalPrice}>{formatMoney(price.originalCents as number, currency)}</s>
+                ) : null}
+                <span className={styles.finalPrice}>{formatMoney(price.finalCents, currency)}</span>
+              </span>
+            ) : null}
+            {deckLabel ? <span className={styles.deckBadge}>{deckLabel}</span> : null}
+          </div>
+        ) : null}
 
         {game.shortDescription ? (
           <p className={styles.desc}>{game.shortDescription}</p>

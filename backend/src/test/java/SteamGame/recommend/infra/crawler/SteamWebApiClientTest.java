@@ -68,7 +68,23 @@ class SteamWebApiClientTest {
         assertThat(input.at("/data_request/include_tag_count").asInt()).isEqualTo(20);
         assertThat(input.at("/data_request/include_reviews").asBoolean()).isTrue();
         assertThat(input.at("/data_request/include_supported_languages").asBoolean()).isTrue();
+        assertThat(input.at("/data_request/include_platforms").asBoolean()).isTrue();
         assertThat(input.at("/context/country_code").asString()).isEqualTo("US");
+    }
+
+    // 원화 패스는 같은 정렬과 필터로 KR 가격만 받는다, data_request 를 비워 응답을 가볍게 한다
+    @Test
+    void fetchPricePage_sendsSameQueryInKoreaWithoutExtraData() throws Exception {
+        server.enqueue(ok("{\"response\":{}}"));
+
+        client.fetchPricePage(1000, 1000, "KR");
+
+        JsonNode input = om.readTree(server.takeRequest().getRequestUrl().queryParameter("input_json"));
+        assertThat(input.at("/query/start").asInt()).isEqualTo(1000);
+        assertThat(input.at("/query/sort").asInt()).isEqualTo(2);
+        assertThat(input.at("/query/filters/released_only").asBoolean()).isTrue();
+        assertThat(input.at("/context/country_code").asString()).isEqualTo("KR");
+        assertThat(input.at("/data_request").isEmpty()).isTrue();
     }
 
     // 예전 상점 appreviews 요청(filter=all, purchase_type=all, language=english)과 같은 리뷰가 나오게 맞춘 값이다

@@ -21,9 +21,20 @@ describe('describeReason', () => {
     expect(describeReason({ code: 'BECAUSE_YOU_LIKED', params: { gameName: '  ' } }, t)).toBeNull()
   })
 
-  it('WITHIN_BUDGET 는 budgetCents 를 달러로 녹인다', () => {
+  it('WITHIN_BUDGET 는 통화가 없으면 달러로 녹인다', () => {
     expect(describeReason({ code: 'WITHIN_BUDGET', params: { priceCents: 1500, budgetCents: 2000 } }, t))
       .toBe('Within your $20 budget')
+  })
+
+  it('WITHIN_BUDGET 는 원화 예산이면 원으로 보여 준다', () => {
+    expect(describeReason({ code: 'WITHIN_BUDGET', params: { priceCents: 1600000, budgetCents: 2000000, currency: 'KRW' } }, makeT(ko)))
+      .toBe('예산 ₩20,000 안')
+  })
+
+  it('ON_SALE 는 할인율을, HIDDEN_GEM 은 숨은 명작 문구를 낸다', () => {
+    expect(describeReason({ code: 'ON_SALE', params: { discountPct: 75 } }, t)).toBe('75% off right now')
+    expect(describeReason({ code: 'ON_SALE', params: {} }, t)).toBeNull()
+    expect(describeReason({ code: 'HIDDEN_GEM', params: {} }, makeT(ko))).toBe('숨은 명작: 리뷰는 적지만 평가가 높음')
   })
 
   it('WELL_REVIEWED 는 pct 와 count 가 모두 있으면 둘 다 보여준다', () => {
@@ -45,6 +56,17 @@ describe('describeReason', () => {
 })
 
 describe('describeCaveat', () => {
+  it('SALE_PRICE_BUDGET 는 종료 날짜를 넣고, 날짜가 없으면 짧은 문구로 낮춘다', () => {
+    expect(describeCaveat({ code: 'SALE_PRICE_BUDGET', params: { endsAt: '2027-01-04T12:00:00Z' } }, t))
+      .toBe('Fits your budget only at the sale price, which ends 1/4')
+    expect(describeCaveat({ code: 'SALE_PRICE_BUDGET', params: {} }, t))
+      .toBe('Fits your budget only at the sale price')
+  })
+
+  it('없앤 PRICE_NO_DISCOUNT 는 미지 코드처럼 null 을 반환한다', () => {
+    expect(describeCaveat({ code: 'PRICE_NO_DISCOUNT', params: {} }, t)).toBeNull()
+  })
+
   it('MOOD_UNAVAILABLE 를 문구로 옮긴다', () => {
     expect(describeCaveat({ code: 'MOOD_UNAVAILABLE', params: {} }, t))
       .toBe('Could not match your mood, showing top-quality picks instead')

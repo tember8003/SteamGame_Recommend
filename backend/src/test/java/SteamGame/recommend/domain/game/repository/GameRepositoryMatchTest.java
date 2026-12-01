@@ -151,4 +151,86 @@ class GameRepositoryMatchTest extends PostgresTestBase {
 
         assertThat(r.get(0).getReviewCount()).isGreaterThanOrEqualTo(r.get(1).getReviewCount());
     }
+
+    // 추가 필터만 바꿔 품질 정렬을 부름, 나머지는 필터 없음
+    private List<Long> quality(Integer budget, boolean budgetKrw, boolean onSale, boolean saleKrw,
+                               boolean deckOk, boolean hiddenGem) {
+        return ids(gameRepository.findMatchByQualityFiltered(0, null, null, budget, budgetKrw, false, SENTINEL,
+                List.of(-1L), 0, false, SENTINEL, onSale, saleKrw, deckOk, hiddenGem, 2000, 90, 50));
+    }
+
+    // 두 통화에 같은 종료 시각을 넣는다, 통화별로 다른 경우는 테스트에서 따로 고친다
+    private void sale(long appid, Integer usdOriginal, Integer krwOriginal, String endAt) {
+        jdbc.update("""
+                UPDATE games SET original_price = ?, original_price_krw = ?,
+                    discount_end_at = CAST(? AS timestamptz), discount_end_at_krw = CAST(? AS timestamptz)
+                WHERE appid = ?""", usdOriginal, krwOriginal, endAt, endAt, appid);
+    }
+
+    // 원화 할인만 끝났으면 원화 세일 필터에서만 빠진다
+    @Test
+    void onSale_usesCurrencySpecificEnd() {
+        sale(A, 1999, 50000, "2999-01-01T00:00:00Z");
+        jdbc.update("UPDATE games SET discount_end_at_krw = CAST('2000-01-01T00:00:00Z' AS timestamptz) WHERE appid = ?", A);
+
+        assertThat(quality(null, false, true, false, false, false)).contains(A);
+        assertThat(quality(null, false, true, true, false, false)).doesNotContain(A);
+    }
+
+    // 할인 중이고 아직 끝나지 않은 게임만 남긴다, 종료 시각이 지난 할인은 수집 전이라도 뺀다
+    @Test
+    void onSale_keepsOnlyActiveDiscountsInChosenCurrency() {
+        sale(A, 1999, null, "2999-01-01T00:00:00Z");
+        sale(B, 9999, 90000, "2000-01-01T00:00:00Z");
+        sale(C, null, 50000, null);
+
+        assertThat(quality(null, false, true, false, false, false))
+                .contains(A).doesNotContain(B).doesNotContain(C).doesNotContain(D);
+        // 원화 기준이면 원화 칸에 원래 가격이 있는 C 만 남는다, 종료 시각을 모르는 할인은 할인 중으로 본다
+        assertThat(quality(null, false, true, true, false, false))
+                .contains(C).doesNotContain(A).doesNotContain(B);
+    }
+
+    // 원화 예산은 원화 칸과 비교하고, 끝난 할인은 원래 가격으로 본다
+    @Test
+    void krwBudget_comparesKrwPrice_andIgnoresExpiredSalePrice() {
+        jdbc.update("UPDATE games SET price_krw = 1000000 WHERE appid = ?", A);
+        sale(A, 1999, 5000000, "2000-01-01T00:00:00Z");
+        jdbc.update("UPDATE games SET price_krw = 1500000 WHERE appid = ?", B);
+
+        assertThat(quality(2000000, true, false, false, false, false))
+                .contains(B).contains(D).doesNotContain(A).doesNotContain(C);
+    }
+
+    // 스팀 덱에서 플레이 가능(2) 이상만 남기고, 등급을 모르는 게임은 뺀다
+    @Test
+    void deckOk_keepsPlayableOrVerified() {
+        jdbc.update("UPDATE games SET deck_compat = 3 WHERE appid = ?", A);
+        jdbc.update("UPDATE games SET deck_compat = 2 WHERE appid = ?", B);
+        jdbc.update("UPDATE games SET deck_compat = 1 WHERE appid = ?", C);
+
+        assertThat(quality(null, false, false, false, true, false))
+                .contains(A).contains(B).doesNotContain(C).doesNotContain(D);
+    }
+
+    // 리뷰 2000개 이하이면서 긍정 90% 이상만 숨은 명작으로 본다
+    @Test
+    void hiddenGem_keepsFewReviewsAndHighPositive() {
+        jdbc.update("UPDATE reviews SET positive_percentage = 95 WHERE appid = ?", A);
+        jdbc.update("UPDATE reviews SET positive_percentage = 80 WHERE appid = ?", B);
+        jdbc.update("UPDATE reviews SET total_reviews = 5000, positive_percentage = 97 WHERE appid = ?", C);
+
+        assertThat(quality(null, false, false, false, false, true))
+                .contains(A).doesNotContain(B).doesNotContain(C).doesNotContain(D);
+    }
+
+    @Test
+    void nearestFiltered_appliesSameFilters() {
+        sale(B, 9999, null, "2999-01-01T00:00:00Z");
+
+        List<Game> r = gameRepository.findMatchNearestFiltered(qNear, 0, null, null, null, false, false, SENTINEL,
+                List.of(-1L), 0, false, SENTINEL, true, false, false, false, 2000, 90, 50);
+
+        assertThat(ids(r)).contains(B).doesNotContain(A);
+    }
 }

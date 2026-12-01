@@ -7,6 +7,8 @@ import GlassPanel from "@/components/ui/GlassPanel";
 import MatchResults from "@/components/MatchResults";
 import { type ReviewDisplayOptions } from "@/components/ReviewPanel";
 import { useT } from "@/lib/i18n/useT";
+import { useLocale } from "@/lib/i18n/LocaleProvider";
+import { currencyFor } from "@/lib/price";
 import { recommendMatch } from "@/lib/api";
 import { mergeShownAppids, toExcludeAppids } from "@/lib/reroll";
 import type { MatchResult } from "@/lib/types";
@@ -29,9 +31,14 @@ function isRateLimitError(error: unknown): boolean {
 // /match 엔드포인트를 노출하는 화면, 자연어 서술 + 구조화 제약으로 요청을 만들고 게임마다 사유/주의점을 보여줌
 export default function MatchView({ initialQuery }: { initialQuery: string }) {
   const t = useT();
+  // 예산 입력과 세일 판정은 화면 언어의 통화를 따름, 한국어는 원화
+  const currency = currencyFor(useLocale());
   // 서버가 읽어 준 ?q= 를 서술 박스 초기값으로만 씀, 자동 제출은 하지 않음
   const [rawText, setRawText] = useState(initialQuery);
-  const [budgetUsd, setBudgetUsd] = useState("");
+  const [budget, setBudget] = useState("");
+  const [onSale, setOnSale] = useState(false);
+  const [deckOk, setDeckOk] = useState(false);
+  const [hiddenGem, setHiddenGem] = useState(false);
   const [players, setPlayers] = useState("");
   const [review, setReview] = useState(100);
   const [koreanOnly, setKoreanOnly] = useState(false);
@@ -44,11 +51,15 @@ export default function MatchView({ initialQuery }: { initialQuery: string }) {
 
   const textRef = useRef<HTMLTextAreaElement>(null);
 
-  // 백엔드 RecommendationCriteria.isEmpty 와 정렬함, 주 제약(서술, 예산, 인원) 중 하나라도 있으면 유효한 요청임
+  // 서술, 예산, 인원이나 세일, 덱, 숨은 명작 필터 중 하나라도 있으면 유효한 요청임
+  // 필터만 켜고 보내면 백엔드가 리뷰 많은 순 풀에서 좋아요 취향으로 뽑아 '세일 중 내 취향' 목록이 됨
   const hasPrimary =
     rawText.trim().length > 0 ||
-    budgetUsd.trim() !== "" ||
-    players.trim() !== "";
+    budget.trim() !== "" ||
+    players.trim() !== "" ||
+    onSale ||
+    deckOk ||
+    hiddenGem;
 
   // isFresh 가 true 면 새 검색(이전에 나온 게임을 제외하지 않음), false 면 다시추천(누적된 appid 를 제외함)
   async function runMatch(isFresh: boolean) {
@@ -63,7 +74,12 @@ export default function MatchView({ initialQuery }: { initialQuery: string }) {
     try {
       const data = await recommendMatch({
         rawText: rawText.trim(),
-        budgetUsd: budgetUsd.trim() === "" ? null : Number(budgetUsd),
+        budgetUsd: currency === "USD" && budget.trim() !== "" ? Number(budget) : null,
+        budgetKrw: currency === "KRW" && budget.trim() !== "" ? Number(budget) : null,
+        currency,
+        onSale,
+        deckOk,
+        hiddenGem,
         players: players.trim() === "" ? null : Number(players),
         review,
         korean: koreanOnly,
@@ -123,9 +139,10 @@ export default function MatchView({ initialQuery }: { initialQuery: string }) {
                   type="number"
                   id="match-budget"
                   min={0}
+                  step={currency === "KRW" ? 1000 : 1}
                   placeholder={t("common.any")}
-                  value={budgetUsd}
-                  onChange={(e) => setBudgetUsd(e.target.value)}
+                  value={budget}
+                  onChange={(e) => setBudget(e.target.value)}
                 />
               </div>
               <div className={styles.controlItem}>
@@ -166,6 +183,33 @@ export default function MatchView({ initialQuery }: { initialQuery: string }) {
                   id="match-free"
                   checked={freeOnly}
                   onChange={(e) => setFreeOnly(e.target.checked)}
+                />
+              </div>
+              <div className={styles.controlItem}>
+                <label htmlFor="match-sale">{t("match.onSale")}</label>
+                <input
+                  type="checkbox"
+                  id="match-sale"
+                  checked={onSale}
+                  onChange={(e) => setOnSale(e.target.checked)}
+                />
+              </div>
+              <div className={styles.controlItem}>
+                <label htmlFor="match-deck">{t("match.deckOk")}</label>
+                <input
+                  type="checkbox"
+                  id="match-deck"
+                  checked={deckOk}
+                  onChange={(e) => setDeckOk(e.target.checked)}
+                />
+              </div>
+              <div className={styles.controlItem}>
+                <label htmlFor="match-gem">{t("match.hiddenGem")}</label>
+                <input
+                  type="checkbox"
+                  id="match-gem"
+                  checked={hiddenGem}
+                  onChange={(e) => setHiddenGem(e.target.checked)}
                 />
               </div>
             </div>

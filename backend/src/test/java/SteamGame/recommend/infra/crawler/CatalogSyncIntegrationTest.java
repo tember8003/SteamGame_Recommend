@@ -41,6 +41,13 @@ class CatalogSyncIntegrationTest extends PostgresTestBase {
 
     static final String END_PAGE = "{\"response\":{\"metadata\":{\"total_matching_records\":3}}}";
 
+    // KR 원화 패스, 저장된 게임은 원화 가격이 들어가고 저장 안 된 게임은 그냥 넘어가야 함
+    static final String KR_PAGE0 = "{\"response\":{\"metadata\":{\"total_matching_records\":2},\"store_items\":["
+            + "{\"appid\":880001,\"best_purchase_option\":{\"final_price_in_cents\":\"675000\",\"original_price_in_cents\":\"2700000\"}},"
+            + "{\"appid\":880002,\"best_purchase_option\":{\"final_price_in_cents\":\"100000\"}}]}}";
+
+    static final String KR_END_PAGE = "{\"response\":{\"metadata\":{\"total_matching_records\":2}}}";
+
     static final ObjectMapper MAPPER = new ObjectMapper();
 
     // input_json 의 /query/start 를 Jackson 으로 읽고 못 읽으면 -1 을 돌려줌
@@ -49,6 +56,14 @@ class CatalogSyncIntegrationTest extends PostgresTestBase {
             return MAPPER.readTree(inputJson).at("/query/start").asInt(-1);
         } catch (Exception e) {
             return -1;
+        }
+    }
+
+    static String country(String inputJson) {
+        try {
+            return MAPPER.readTree(inputJson).at("/context/country_code").asString("");
+        } catch (Exception e) {
+            return "";
         }
     }
 
@@ -65,8 +80,13 @@ class CatalogSyncIntegrationTest extends PostgresTestBase {
                     body = TAGS;
                 } else if (path.startsWith("/IStoreQueryService/Query")) {
                     // 기준을 넘는 게임이 없는 페이지가 먼저 오고, 그 다음 페이지에서 저장한 뒤 전체 개수를 넘으면 끝남
-                    int start = queryStart(url.queryParameter("input_json"));
-                    body = start == 0 ? PAGE1 : start == 1000 ? PAGE0 : END_PAGE;
+                    String input = url.queryParameter("input_json");
+                    int start = queryStart(input);
+                    if ("KR".equals(country(input))) {
+                        body = start == 0 ? KR_PAGE0 : KR_END_PAGE;
+                    } else {
+                        body = start == 0 ? PAGE1 : start == 1000 ? PAGE0 : END_PAGE;
+                    }
                 } else {
                     return new MockResponse().setResponseCode(404);
                 }
@@ -121,6 +141,8 @@ class CatalogSyncIntegrationTest extends PostgresTestBase {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM games WHERE appid IN (880002, 880003)", Integer.class)).isZero();
         assertThat(jdbc.queryForObject(
                 "SELECT note FROM crawl_log WHERE batch_type='steam_catalog' AND finished_at IS NOT NULL", String.class))
-                .isEqualTo("pages=3 stop=end-of-results skipped=0 unknownTags=0");
+                .isEqualTo("pages=3 stop=end-of-results skipped=0 unknownTags=0 krw=1");
+        assertThat(jdbc.queryForMap("SELECT price_krw, original_price_krw FROM games WHERE appid=880001"))
+                .containsEntry("price_krw", 675000).containsEntry("original_price_krw", 2700000);
     }
 }

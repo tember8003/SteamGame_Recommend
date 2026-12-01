@@ -190,3 +190,42 @@
     transform: none;
   }
 }
+
+/* 가격, 할인, 스팀 덱 배지 줄, 값이 있을 때만 렌더됨 */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 13px;
+}
+
+.price {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.discount {
+  padding: 1px 6px;
+  background: #4c6b22;
+  color: #beee11;
+  font-weight: 700;
+}
+
+.originalPrice {
+  color: var(--text-muted);
+}
+
+.finalPrice {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.deckBadge {
+  padding: 1px 8px;
+  border: 2px solid rgba(166, 198, 177, 0.4);
+  color: var(--accent-violet);
+  font-size: 12px;
+  font-weight: 600;
+}

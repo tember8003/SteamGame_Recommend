@@ -149,6 +149,33 @@ class MatchServiceTest {
         verify(gameService, times(3)).matchQualityPool(any(), anyInt());
     }
 
+    // 결과가 모자라 리뷰 기준을 낮추는 단계에서도 세일, 덱, 숨은 명작, 통화 조건이 풀리면 안 된다
+    @Test
+    void fallbackTiersKeepSaleDeckGemAndCurrencyFilters() {
+        RecommendationCriteria criteria = RecommendationCriteria.builder().review(500)
+                .onSale(true).deckOk(true).hiddenGem(true)
+                .currency(SteamGame.recommend.domain.game.GamePrice.Currency.KRW)
+                .budgetCurrency(SteamGame.recommend.domain.game.GamePrice.Currency.KRW).budgetCents(2_000_000)
+                .build();
+        when(resolver.resolve(any())).thenReturn(criteria);
+        when(gameService.matchQualityPool(any(), anyInt())).thenReturn(pool(1, 1L), pool(1, 300L), pool(1, 400L));
+
+        service.recommend(new MatchRequestDTO());
+
+        org.mockito.ArgumentCaptor<RecommendationCriteria> captor = org.mockito.ArgumentCaptor.forClass(RecommendationCriteria.class);
+        verify(gameService, times(3)).matchQualityPool(captor.capture(), anyInt());
+        for (RecommendationCriteria c : captor.getAllValues()) {
+            assertThat(c.isOnSale()).isTrue();
+            assertThat(c.isDeckOk()).isTrue();
+            assertThat(c.isHiddenGem()).isTrue();
+            assertThat(c.getCurrency()).isEqualTo(SteamGame.recommend.domain.game.GamePrice.Currency.KRW);
+            assertThat(c.getBudgetCurrency()).isEqualTo(SteamGame.recommend.domain.game.GamePrice.Currency.KRW);
+            assertThat(c.getBudgetCents()).isEqualTo(2_000_000);
+        }
+        // 마지막 단계만 리뷰 기준이 낮아진다
+        assertThat(captor.getAllValues().get(2).getReview()).isLessThan(500);
+    }
+
     @Test
     void reviewsAreLoadedOnceOnlyForSelectedGames() {
         // 샘플링이 리뷰를 읽지 않으므로 풀 전체가 아니라 최종 선택된 게임의 리뷰만 한 번에 조회해야 한다

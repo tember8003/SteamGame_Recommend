@@ -180,4 +180,72 @@ class StoreItemParserTest {
         assertThatThrownBy(() -> parser.parsePage("", TAGS)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> parser.parsePage(null, TAGS)).isInstanceOf(IllegalStateException.class);
     }
+
+    // 할인 중인 게임은 원래 가격과 할인 종료 시각을, platforms 는 덱과 머신 호환 등급을 읽는다
+    @Test
+    void parsePage_discountAndDeviceCompat() {
+        String item = """
+                {"appid":1145360,"name":"Hades",
+                 "best_purchase_option":{"final_price_in_cents":"624","original_price_in_cents":"2499","discount_pct":75,
+                   "active_discounts":[{"discount_end_date":1796148000},{"discount_end_date":1796407200}]},
+                 "platforms":{"windows":true,"steam_deck_compat_category":3,"steam_machine_compat_category":2}}
+                """;
+        StoreItem s = parser.parsePage(page(item), TAGS).items().get(0);
+
+        assertThat(s.price()).isEqualTo(624);
+        assertThat(s.originalPrice()).isEqualTo(2499);
+        // 할인이 여럿 겹치면 먼저 끝나는 쪽부터 지금 가격이 달라지므로 가장 이른 시각을 쓴다
+        assertThat(s.discountEndAt()).isEqualTo(java.time.Instant.ofEpochSecond(1796148000));
+        assertThat(s.deckCompat()).isEqualTo(3);
+        assertThat(s.machineCompat()).isEqualTo(2);
+    }
+
+    // 할인이 없으면 원래 가격과 종료 시각이 비고, platforms 가 없으면 호환 등급도 null 이라 기존 값을 지킨다
+    @Test
+    void parsePage_noDiscountNoPlatforms_leavesNulls() {
+        StoreItem s = parser.parsePage(page(FULL_ITEM), TAGS).items().get(0);
+
+        assertThat(s.originalPrice()).isNull();
+        assertThat(s.discountEndAt()).isNull();
+        assertThat(s.deckCompat()).isNull();
+        assertThat(s.machineCompat()).isNull();
+    }
+
+    // 원래 가격이 최종 가격보다 크지 않으면 할인으로 보지 않는다
+    @Test
+    void parsePage_originalNotAboveFinal_isNotDiscount() {
+        String item = """
+                {"appid":5,"name":"Same","best_purchase_option":{"final_price_in_cents":"999","original_price_in_cents":"999"}}
+                """;
+        StoreItem s = parser.parsePage(page(item), TAGS).items().get(0);
+        assertThat(s.originalPrice()).isNull();
+    }
+
+    @Test
+    void parsePricePage_mapsOffers_andSkipsItemsWithoutPrice() {
+        String json = page(
+                """
+                {"appid":1145360,"best_purchase_option":{"final_price_in_cents":"675000","original_price_in_cents":"2700000","active_discounts":[{"discount_end_date":1796407200}]}}""",
+                """
+                {"appid":413150,"best_purchase_option":{"final_price_in_cents":"1600000"}}""",
+                """
+                {"appid":730,"is_free":true}""",
+                """
+                {"appid":999}""");
+        StoreItemParser.PricePage p = parser.parsePricePage(json);
+
+        assertThat(p.rawCount()).isEqualTo(4);
+        assertThat(p.totalMatching()).isEqualTo(130000);
+        assertThat(p.offers()).containsExactly(
+                new SteamGame.recommend.infra.crawler.dto.PriceOffer(1145360, false, 675000, 2700000,
+                        java.time.Instant.ofEpochSecond(1796407200)),
+                new SteamGame.recommend.infra.crawler.dto.PriceOffer(413150, false, 1600000, null, null),
+                new SteamGame.recommend.infra.crawler.dto.PriceOffer(730, true, null, null, null));
+    }
+
+    @Test
+    void parsePricePage_garbage_throws() {
+        assertThatThrownBy(() -> parser.parsePricePage("nope")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> parser.parsePricePage(null)).isInstanceOf(IllegalStateException.class);
+    }
 }

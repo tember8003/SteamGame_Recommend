@@ -1,5 +1,6 @@
 package SteamGame.recommend.domain.recommendation.service;
 
+import SteamGame.recommend.domain.game.GamePrice;
 import SteamGame.recommend.domain.recommendation.dto.MatchRequestDTO;
 import SteamGame.recommend.domain.recommendation.dto.ParsedConstraints;
 import SteamGame.recommend.domain.recommendation.dto.RecommendationCriteria;
@@ -15,6 +16,9 @@ import java.util.List;
 // 폼 값과 자연어 파싱 결과를 하나의 결정적 제약으로 합친다, 폼 값이 항상 자연어보다 우선함
 @Service
 public class ConstraintResolver {
+
+    // MatchRequestDTO.budgetUsd 의 @Max 와 같은 값
+    static final int MAX_BUDGET_USD = 100_000;
 
     private final GeminiConstraintService parser;
     private final CacheService cache;
@@ -60,8 +64,18 @@ public class ConstraintResolver {
         }
 
         Integer players = req.getPlayers() != null ? req.getPlayers() : parsedPlayers(parsed);
-        Integer budgetUsd = req.getBudgetUsd() != null ? req.getBudgetUsd() : parsedBudgetUsd(parsed);
-        Integer budgetCents = budgetUsd != null ? budgetUsd * 100 : null;
+        // 원화 화면에서 원화 예산을 적었으면 원화 칸과 견주고, 아니면 폼이나 자연어의 달러 예산을 달러 칸과 견줌
+        GamePrice.Currency currency = "KRW".equals(req.getCurrency()) ? GamePrice.Currency.KRW : GamePrice.Currency.USD;
+        Integer budgetCents;
+        GamePrice.Currency budgetCurrency;
+        if (currency == GamePrice.Currency.KRW && req.getBudgetKrw() != null) {
+            budgetCents = req.getBudgetKrw() * 100;
+            budgetCurrency = GamePrice.Currency.KRW;
+        } else {
+            Integer budgetUsd = req.getBudgetUsd() != null ? req.getBudgetUsd() : parsedBudgetUsd(parsed);
+            budgetCents = budgetUsd != null ? budgetUsd * 100 : null;
+            budgetCurrency = GamePrice.Currency.USD;
+        }
 
         String moodText = combineMoodText(req.getMoodTags(), parsedMoodText(parsed));
         List<String> excludeTags = combineExcludeTags(req.getExcludeTags(), parsedExcludeTags(parsed));
@@ -69,6 +83,11 @@ public class ConstraintResolver {
         return RecommendationCriteria.builder()
                 .players(players)
                 .budgetCents(budgetCents)
+                .budgetCurrency(budgetCurrency)
+                .currency(currency)
+                .onSale(Boolean.TRUE.equals(req.getOnSale()))
+                .deckOk(Boolean.TRUE.equals(req.getDeckOk()))
+                .hiddenGem(Boolean.TRUE.equals(req.getHiddenGem()))
                 .moodText(moodText)
                 .excludeTags(excludeTags)
                 .review(req.getReview())
@@ -102,8 +121,13 @@ public class ConstraintResolver {
         return parsed == null ? null : parsed.players();
     }
 
+    // 파서가 준 달러 예산도 폼과 같은 범위만 받음, 터무니없는 값은 센트로 바꿀 때 int 가 넘쳐 결과가 0개가 되므로 버림
     private Integer parsedBudgetUsd(ParsedConstraints parsed) {
-        return parsed == null ? null : parsed.budgetUsd();
+        if (parsed == null || parsed.budgetUsd() == null) {
+            return null;
+        }
+        int usd = parsed.budgetUsd();
+        return usd >= 0 && usd <= MAX_BUDGET_USD ? usd : null;
     }
 
     private String parsedMoodText(ParsedConstraints parsed) {

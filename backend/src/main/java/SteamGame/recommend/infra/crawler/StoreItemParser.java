@@ -1,6 +1,7 @@
 package SteamGame.recommend.infra.crawler;
 
 import SteamGame.recommend.infra.crawler.dto.AppTag;
+import SteamGame.recommend.infra.crawler.dto.PriceOffer;
 import SteamGame.recommend.infra.crawler.dto.StoreItem;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -36,6 +37,13 @@ public class StoreItemParser {
     public record QueryPage(int rawCount, List<StoreItem> items, int totalMatching, int unknownTags) {
         public QueryPage {
             items = List.copyOf(items);
+        }
+    }
+
+    // 원화 패스 한 페이지, rawCount 와 totalMatching 은 QueryPage 와 같은 뜻이라 끝 페이지 판단에 씀
+    public record PricePage(int rawCount, List<PriceOffer> offers, int totalMatching) {
+        public PricePage {
+            offers = List.copyOf(offers);
         }
     }
 
@@ -92,6 +100,37 @@ public class StoreItemParser {
         return new QueryPage(items.size(), out, totalMatching, unknownCount[0]);
     }
 
+    // KR 로 조회한 가격만 읽음, 유료인데 가격이 없는 항목은 일시적 누락일 수 있어 빼서 기존 값을 지킴
+    public PricePage parsePricePage(String json) {
+        if (json == null || json.isBlank()) {
+            throw new IllegalStateException("Query 응답이 비어 있음");
+        }
+        JsonNode response;
+        try {
+            response = objectMapper.readTree(json).path("response");
+        } catch (Exception e) {
+            throw new IllegalStateException("Query 응답을 읽지 못함", e);
+        }
+        int totalMatching = response.path("metadata").path("total_matching_records").asInt(0);
+        JsonNode items = response.path("store_items");
+        if (!items.isArray()) return new PricePage(0, List.of(), totalMatching);
+        List<PriceOffer> out = new ArrayList<>();
+        for (JsonNode it : items) {
+            long appid = it.path("appid").asLong(0);
+            if (appid <= 0) continue;
+            boolean free = it.path("is_free").asBoolean(false);
+            JsonNode option = it.path("best_purchase_option");
+            Integer price = price(appid, option);
+            if (free) {
+                out.add(new PriceOffer(appid, true, null, null, null));
+            } else if (price != null) {
+                Integer original = originalPrice(appid, option, price);
+                out.add(new PriceOffer(appid, false, price, original, original == null ? null : discountEndAt(option)));
+            }
+        }
+        return new PricePage(items.size(), out, totalMatching);
+    }
+
     private Optional<StoreItem> parseItem(JsonNode it, Map<Integer, String> tagNames,
                                           Set<Integer> unknownIds, int[] unknownCount) {
         long appid = it.path("appid").asLong(0);
@@ -123,6 +162,10 @@ public class StoreItemParser {
                 ? BigDecimal.valueOf(rev.path("percent_positive").asInt()).setScale(2, RoundingMode.UNNECESSARY)
                 : null;
 
+        JsonNode option = it.path("best_purchase_option");
+        Integer price = price(appid, option);
+        Integer originalPrice = originalPrice(appid, option, price);
+        JsonNode platforms = it.path("platforms");
         return Optional.of(new StoreItem(
                 appid,
                 trunc(name, 255),
@@ -131,14 +174,18 @@ public class StoreItemParser {
                 it.path("is_free").asBoolean(false),
                 koreanSupported(it.path("supported_languages")),
                 trunc(genres(tags), 500),
-                price(appid, it.path("best_purchase_option")),
+                price,
                 releaseDate(it.path("release")),
                 trunc(firstName(basic.path("developers")), 255),
                 trunc(firstName(basic.path("publishers")), 255),
                 rev.path("review_count").asInt(0),
                 pct,
                 trunc(text(rev, "review_score_label"), 50),
-                tags));
+                tags,
+                originalPrice,
+                originalPrice == null ? null : discountEndAt(option),
+                compat(platforms, "steam_deck_compat_category"),
+                compat(platforms, "steam_machine_compat_category")));
     }
 
     private static String imageUrl(JsonNode assets) {
@@ -172,6 +219,35 @@ public class StoreItemParser {
             log.warn("price parse failed for appid {}, raw={}", appid, cents);
             return null;
         }
+    }
+
+    // 원래 가격이 지금 가격보다 클 때만 할인으로 봄, 같거나 없으면 null 이라 정가로 다룸
+    private static Integer originalPrice(long appid, JsonNode option, Integer finalPrice) {
+        String cents = text(option, "original_price_in_cents");
+        if (finalPrice == null || cents == null || cents.isBlank()) return null;
+        try {
+            int original = Integer.parseInt(cents);
+            return original > finalPrice ? original : null;
+        } catch (NumberFormatException e) {
+            log.warn("original price parse failed for appid {}, raw={}", appid, cents);
+            return null;
+        }
+    }
+
+    // 할인이 여럿 겹치면 먼저 끝나는 쪽에서 가격이 바뀌므로 가장 이른 종료 시각을 씀, 없으면 null
+    private static Instant discountEndAt(JsonNode option) {
+        long earliest = Long.MAX_VALUE;
+        for (JsonNode d : option.path("active_discounts")) {
+            long end = d.path("discount_end_date").asLong(0);
+            if (end > 0 && end < earliest) earliest = end;
+        }
+        return earliest == Long.MAX_VALUE ? null : Instant.ofEpochSecond(earliest);
+    }
+
+    // 등급 칸이 없으면 null 이라 저장소가 기존 값을 지킴
+    private static Integer compat(JsonNode platforms, String field) {
+        JsonNode v = platforms.path(field);
+        return v.isNumber() ? v.asInt() : null;
     }
 
     private static LocalDate releaseDate(JsonNode release) {
