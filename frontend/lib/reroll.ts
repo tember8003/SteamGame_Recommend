@@ -11,8 +11,13 @@ export function mergeShownAppids(previous: number[], games: { appid: number }[])
   return Array.from(merged);
 }
 
+// 백엔드가 받는 제외 목록 상한(@Size(max = 500))과 같은 값
+export const MAX_EXCLUDE_APPIDS = 500;
+
 // 요청에 실어 보낼 excludeAppids 값을 만듦, 누적 목록이 비어있으면 undefined 를 반환해
 // 매번 excludeAppids: [] 를 보내지 않게 함
+// 다시추천을 아주 많이 누르면 상한을 넘어 400 이 나므로 가장 최근에 본 500개만 보냄
 export function toExcludeAppids(shown: number[]): number[] | undefined {
-  return shown.length > 0 ? shown : undefined;
+  if (shown.length === 0) return undefined;
+  return shown.length > MAX_EXCLUDE_APPIDS ? shown.slice(-MAX_EXCLUDE_APPIDS) : shown;
 }

@@ -1,3 +1,9 @@
 {$APP_DOMAIN} {
+	# 요청 본문은 64KB 면 충분함, 큰 본문으로 앱 메모리와 AI 호출을 낭비하지 못하게 막음
+	request_body {
+		max_size 64KB
+	}
+	# 프록시 종류를 응답에 드러내지 않음, 헤더 삭제는 Caddy 가 응답 직전으로 미뤄 적용함
+	header -Via
 	reverse_proxy app:8888
 }

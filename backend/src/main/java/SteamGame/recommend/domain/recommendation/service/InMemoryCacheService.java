@@ -3,6 +3,7 @@ package SteamGame.recommend.domain.recommendation.service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -15,17 +16,44 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class InMemoryCacheService {
 
+    // 미니 게임 세션 등이 쌓여도 메모리가 끝없이 늘지 않게 둔 상한, 요청 횟수 제한을 넘어온 경우의 2차 방어임
+    static final int DEFAULT_MAX_ENTRIES = 50_000;
+
     private final Map<String, CacheItem> cache = new ConcurrentHashMap<>();
     private final ObjectMapper objectMapper;
+    private final int maxEntries;
 
+    // 생성자가 둘이라 스프링이 쓸 쪽을 지정함, 상한을 받는 쪽은 테스트용
+    @Autowired
     public InMemoryCacheService(ObjectMapper objectMapper) {
+        this(objectMapper, DEFAULT_MAX_ENTRIES);
+    }
+
+    InMemoryCacheService(ObjectMapper objectMapper, int maxEntries) {
         this.objectMapper = objectMapper;
+        this.maxEntries = maxEntries;
+    }
+
+    // 새 키를 넣을 때 상한에 닿았으면 만료된 항목부터 치우고, 그래도 차 있으면 가장 먼저 만료될 항목 하나를 내보냄
+    // 만료 시각이 없는 항목은 내보낼 대상에서 뺌, 상한을 몇 개 넘는 정도의 경합은 허용함
+    private void store(String key, CacheItem item) {
+        if (!cache.containsKey(key) && cache.size() >= maxEntries) {
+            cache.entrySet().removeIf(entry -> entry.getValue().isExpired());
+            if (cache.size() >= maxEntries) {
+                cache.entrySet().stream()
+                        .filter(entry -> entry.getValue().getExpireTime() != null)
+                        .min(Comparator.comparing(entry -> entry.getValue().getExpireTime()))
+                        .ifPresent(entry -> cache.remove(entry.getKey()));
+                log.warn("Cache reached {} entries, evicted the soonest-expiring item", maxEntries);
+            }
+        }
+        cache.put(key, item);
     }
 
     // Save/Enquire String
     public void set(String key, String value, Duration ttl) {
         LocalDateTime expireTime = ttl != null ? LocalDateTime.now().plus(ttl) : null;
-        cache.put(key, new CacheItem(value, expireTime, CacheType.STRING));
+        store(key, new CacheItem(value, expireTime, CacheType.STRING));
         log.debug("Cache set: key={}, ttl={}", key, ttl);
     }
 
@@ -46,7 +74,7 @@ public class InMemoryCacheService {
         try {
             String json = objectMapper.writeValueAsString(object);
             LocalDateTime expireTime = ttl != null ? LocalDateTime.now().plus(ttl) : null;
-            cache.put(key, new CacheItem(json, expireTime, CacheType.OBJECT));
+            store(key, new CacheItem(json, expireTime, CacheType.OBJECT));
             log.debug("Cache setObject: key={}, type={}, ttl={}", key, object.getClass().getSimpleName(), ttl);
         } catch (JacksonException e) {
             log.error("Failed to serialize object for cache: key={}", key, e);
@@ -75,7 +103,7 @@ public class InMemoryCacheService {
     // Save/Changing List
     public void setList(String key, List<String> list, Duration ttl) {
         LocalDateTime expireTime = ttl != null ? LocalDateTime.now().plus(ttl) : null;
-        cache.put(key, new CacheItem(new ArrayList<>(list), expireTime, CacheType.LIST));
+        store(key, new CacheItem(new ArrayList<>(list), expireTime, CacheType.LIST));
         log.debug("Cache setList: key={}, size={}, ttl={}", key, list.size(), ttl);
     }
 

@@ -1,5 +1,7 @@
 package SteamGame.recommend.exception;
 
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -265,5 +267,49 @@ class GlobalExceptionHandlerTest {
 
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(res.getBody()).isNotNull();
+    }
+
+    // 타입이 틀린 파라미터와 빠진 필수 파라미터는 클라이언트 잘못이라 400 이다, 응답에 내부 예외 이름을 싣지 않는다
+    @Test
+    void badOrMissingParameter_is400WithoutExceptionName() throws Exception {
+        RecentErrors recorder = new RecentErrors();
+        GlobalExceptionHandler h = new GlobalExceptionHandler(providerOf(recorder));
+
+        ResponseEntity<GlobalExceptionHandler.ErrorResponse> mismatch = h.handleValidation(
+                new MethodArgumentTypeMismatchException("abc", Long.class, "appid", null, null),
+                requestWithRoute("/api/graph/neighbors"));
+        ResponseEntity<GlobalExceptionHandler.ErrorResponse> missing = h.handleValidation(
+                new MissingServletRequestParameterException("name", "String"),
+                requestWithRoute("/api/games/appid"));
+
+        assertThat(mismatch.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(missing.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(mismatch.getBody().getDetails()).doesNotContainKey("exceptionType");
+        assertThat(recorder.snapshot().recent()).extracting(RecentErrors.Entry::status).containsOnly(400);
+    }
+
+    @Test
+    void genericException_doesNotExposeExceptionName() {
+        ResponseEntity<GlobalExceptionHandler.ErrorResponse> res =
+                handler.handleGenericException(new IllegalStateException("secret sql"), requestWithRoute("/api/x"));
+
+        assertThat(res.getBody().getDetails()).doesNotContainKey("exceptionType");
+        assertThat(res.getBody().getMessage()).doesNotContain("secret");
+    }
+
+    // 사유가 코드 모양이면 오류 기록에 그 코드를 남겨 403 이 비공개 라이브러리인지 보이게 한다, 응답 코드는 그대로다
+    @Test
+    void responseStatusWithCodeReason_recordsReasonCode() {
+        RecentErrors recorder = new RecentErrors();
+        GlobalExceptionHandler h = new GlobalExceptionHandler(providerOf(recorder));
+
+        ResponseEntity<GlobalExceptionHandler.ErrorResponse> res = h.handleResponseStatus(
+                new ResponseStatusException(HttpStatus.FORBIDDEN, "LIBRARY_PRIVATE"), requestWithRoute("/api/library/analyze"));
+        h.handleResponseStatus(new ResponseStatusException(HttpStatus.NOT_FOUND, "Could not generate enough game rounds"),
+                requestWithRoute("/api/taste/next"));
+
+        assertThat(res.getBody().getErrorCode()).isEqualTo("FORBIDDEN");
+        assertThat(recorder.snapshot().recent()).extracting(RecentErrors.Entry::errorCode)
+                .containsExactlyInAnyOrder("LIBRARY_PRIVATE", "NOT_FOUND");
     }
 }

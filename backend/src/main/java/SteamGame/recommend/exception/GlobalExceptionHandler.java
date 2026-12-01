@@ -9,8 +9,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -20,10 +22,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    // LIBRARY_PRIVATE 처럼 대문자와 밑줄로 된 사유는 오류 코드로 보고 기록에 쓴다
+    private static final Pattern REASON_CODE = Pattern.compile("[A-Z][A-Z0-9_]{2,63}");
 
     // 브라우저와 봇이 자동으로 찾는 정적 파일이다, 404 횟수가 API 경로 없음을 가리키도록 세지 않음
     private static final List<String> STATIC_ASSET_MARKERS = List.of(
@@ -123,9 +129,11 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
     }
 
-    //request validation (@Valid 바디 / 역직렬화 / @Validated 파라미터 위반) → 400
+    //request validation (@Valid 바디 / 역직렬화 / @Validated 파라미터 위반 / 파라미터 타입, 누락) → 400
+    // 타입이 틀린 파라미터(?appid=abc)와 빠진 필수 파라미터가 범용 처리기로 떨어지면 500 이 돼 오류 지표와 알림을 흐렸음
     @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
-            ConstraintViolationException.class})
+            ConstraintViolationException.class, MethodArgumentTypeMismatchException.class,
+            MissingServletRequestParameterException.class})
     public ResponseEntity<ErrorResponse> handleValidation(Exception e, HttpServletRequest request) {
         log.warn("Validation error: {}", e.getMessage());
 
@@ -133,7 +141,6 @@ public class GlobalExceptionHandler {
                 .errorCode("VALIDATION_ERROR")
                 .message("Invalid request")
                 .timestamp(LocalDateTime.now())
-                .details(Map.of("exceptionType", e.getClass().getSimpleName()))
                 .build();
 
         safeRecord(HttpStatus.BAD_REQUEST.value(), "VALIDATION_ERROR", request);
@@ -168,7 +175,10 @@ public class GlobalExceptionHandler {
                 .timestamp(LocalDateTime.now())
                 .build();
 
-        safeRecord(e.getStatusCode().value(), errorCode, request);
+        // 사유가 LIBRARY_PRIVATE 같은 코드면 오류 기록에는 그 코드를 남김, 403 이 비공개 라이브러리인지 바로 보이게 함
+        String recordCode = e.getReason() != null && REASON_CODE.matcher(e.getReason()).matches()
+                ? e.getReason() : errorCode;
+        safeRecord(e.getStatusCode().value(), recordCode, request);
         return ResponseEntity.status(e.getStatusCode()).body(errorResponse);
     }
 
@@ -181,7 +191,6 @@ public class GlobalExceptionHandler {
                 .errorCode("INTERNAL_SERVER_ERROR")
                 .message("There was a temporary problem with the system, please try again in a moment.")
                 .timestamp(LocalDateTime.now())
-                .details(Map.of("exceptionType", e.getClass().getSimpleName()))
                 .build();
 
         safeRecord(HttpStatus.INTERNAL_SERVER_ERROR.value(), "INTERNAL_SERVER_ERROR", request);

@@ -92,4 +92,15 @@ class RateLimitFilterTest {
                     .andExpect(status().isOk());
         }
     }
+
+    // 자유 텍스트가 500자를 넘으면 Gemini 를 부르기 전에 400 으로 막는다
+    @Test
+    void input_tooLongText_returns400WithoutCallingService() throws Exception {
+        mockMvc.perform(post("/api/recommend/input")
+                        .with(req -> { req.setRemoteAddr("10.0.0.99"); return req; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"" + "a".repeat(501) + "\",\"review\":0}"))
+                .andExpect(status().isBadRequest());
+        org.mockito.Mockito.verifyNoInteractions(recommendService);
+    }
 }

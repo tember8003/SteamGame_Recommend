@@ -28,9 +28,11 @@ class StatusQueriesTest extends PostgresTestBase {
     @Autowired StatusQueries queries;
 
     // DB 연결 시간대를 UTC로 고정함, 실행 PC의 시간대가 한국이면 숨은 결함이 생길 수 있음
+    // 다른 통합 테스트가 같은 컨테이너 DB 에 crawl_log 를 남길 수 있어 시작 전에도 비움, 테스트 실행 순서에 따라 개수가 달라지던 문제
     @BeforeEach
     void fixSessionTimeZoneToUtc() {
         jdbc.execute("SET TIME ZONE 'UTC'");
+        clean();
     }
 
     @AfterEach
