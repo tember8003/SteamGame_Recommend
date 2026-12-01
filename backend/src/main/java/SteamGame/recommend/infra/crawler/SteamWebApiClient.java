@@ -46,7 +46,28 @@ public class SteamWebApiClient {
         return getWithRetry(uri);
     }
 
+    // platforms 는 스팀 덱, 스팀 머신 호환 등급을 함께 받으려고 넣음
     public String fetchQueryPage(int start, int count) {
+        ObjectNode input = pagedQuery(start, count, "US");
+        input.putObject("data_request")
+                .put("include_tag_count", 20)
+                .put("include_reviews", true)
+                .put("include_release", true)
+                .put("include_basic_info", true)
+                .put("include_assets", true)
+                .put("include_supported_languages", true)
+                .put("include_platforms", true);
+        return getWithRetry(queryUri(input));
+    }
+
+    // 같은 정렬과 필터로 다른 나라 가격만 받음, data_request 를 비워도 best_purchase_option 은 오고 응답이 약 5분의 1로 줄어듦
+    public String fetchPricePage(int start, int count, String countryCode) {
+        ObjectNode input = pagedQuery(start, count, countryCode);
+        input.putObject("data_request");
+        return getWithRetry(queryUri(input));
+    }
+
+    private ObjectNode pagedQuery(int start, int count, String countryCode) {
         ObjectNode input = objectMapper.createObjectNode();
         ObjectNode query = input.putObject("query");
         query.put("start", start);
@@ -55,22 +76,17 @@ public class SteamWebApiClient {
         ObjectNode filters = query.putObject("filters");
         filters.put("released_only", true);
         filters.putObject("type_filters").put("include_games", true);
-        input.putObject("context").put("language", "english").put("country_code", "US");
-        input.putObject("data_request")
-                .put("include_tag_count", 20)
-                .put("include_reviews", true)
-                .put("include_release", true)
-                .put("include_basic_info", true)
-                .put("include_assets", true)
-                .put("include_supported_languages", true);
+        input.putObject("context").put("language", "english").put("country_code", countryCode);
+        return input;
+    }
 
-        // JSON 의 중괄호가 URI 템플릿 변수로 읽히지 않게 값으로 넘겨 인코딩함
-        URI uri = UriComponentsBuilder.fromUriString(props.getSteamApiBaseUrl() + "/IStoreQueryService/Query/v1/")
+    // JSON 의 중괄호가 URI 템플릿 변수로 읽히지 않게 값으로 넘겨 인코딩함
+    private URI queryUri(ObjectNode input) {
+        return UriComponentsBuilder.fromUriString(props.getSteamApiBaseUrl() + "/IStoreQueryService/Query/v1/")
                 .queryParam("input_json", "{input}")
                 .encode()
                 .buildAndExpand(input.toString())
                 .toUri();
-        return getWithRetry(uri);
     }
 
     // 상점의 appreviews 주소는 2026-10 하순에 폐기돼 상점 첫 화면으로 넘어가므로 Web API 리뷰 서비스를 부름

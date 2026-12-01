@@ -47,4 +47,41 @@ class GameMapperTest {
         SteamAppDTO dto = GameMapper.convertToSteamDTO(named(null));
         assertThat(dto.getName()).isNull();
     }
+
+    // 카드가 통화를 골라 보여 주도록 달러와 원화 가격을 함께 싣고, 통화마다 할인 종료 시각을 ISO 문자열로 준다
+    @Test
+    void convertToSteamDTO_carriesBothCurrenciesWithOwnSaleEndAndDeck() {
+        java.time.Instant now = java.time.Instant.parse("2026-12-18T00:00:00Z");
+        Game g = named("Hades");
+        g.setPrice(624);
+        g.setOriginalPrice(2499);
+        g.setPriceKrw(675000);
+        g.setOriginalPriceKrw(2700000);
+        g.setDiscountEndAt(java.time.OffsetDateTime.parse("2027-01-04T18:00:00Z"));
+        g.setDiscountEndAtKrw(java.time.OffsetDateTime.parse("2027-01-05T18:00:00Z"));
+        g.setDeckCompat((short) 3);
+
+        SteamAppDTO dto = GameMapper.convertToSteamDTO(g, now);
+
+        assertThat(dto.isFree()).isFalse();
+        assertThat(dto.getUsd()).isEqualTo(new SteamAppDTO.PriceView(624, 2499, 75, "2027-01-04T18:00:00Z"));
+        assertThat(dto.getKrw()).isEqualTo(new SteamAppDTO.PriceView(675000, 2700000, 75, "2027-01-05T18:00:00Z"));
+        assertThat(dto.getDeckCompat()).isEqualTo(3);
+    }
+
+    // 가격을 모르는 통화는 null 이라 화면이 가격을 숨기고, 무료 게임은 가격 없이 free 만 참이다
+    @Test
+    void convertToSteamDTO_unknownPriceIsNull_andFreeHasNoPrice() {
+        Game paid = named("Paid");
+        paid.setPrice(1999);
+        SteamAppDTO dto = GameMapper.convertToSteamDTO(paid);
+        assertThat(dto.getUsd()).isEqualTo(new SteamAppDTO.PriceView(1999, null, null, null));
+        assertThat(dto.getKrw()).isNull();
+
+        Game free = named("Free");
+        free.setFree(true);
+        SteamAppDTO f = GameMapper.convertToSteamDTO(free);
+        assertThat(f.isFree()).isTrue();
+        assertThat(f.getUsd()).isNull();
+    }
 }

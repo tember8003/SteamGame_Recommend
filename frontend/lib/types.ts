@@ -31,12 +31,27 @@ export interface GameSearchResult {
 
 // ── recommendation ──
 
+// 금액은 통화의 1/100 단위, originalCents 와 discountPct 는 할인 중일 때만 값이 있음
+// saleEndsAt 은 그 통화 할인이 끝나는 시각(ISO-8601), 모르면 null
+export interface PriceView {
+  finalCents: number
+  originalCents?: number | null
+  discountPct?: number | null
+  saleEndsAt?: string | null
+}
+
+// 가격, 할인, 덱 등급은 예전 응답이나 캐시에는 없을 수 있어 모두 선택 필드로 둠
 export interface SteamApp {
   appid: number
   name: string
   shortDescription?: string
   headerImage: string
   steamStore?: string
+  free?: boolean
+  usd?: PriceView | null
+  krw?: PriceView | null
+  // 0 미확인, 1 미지원, 2 플레이 가능, 3 검증됨
+  deckCompat?: number | null
 }
 
 export interface ReviewResponse {
@@ -93,6 +108,11 @@ export interface MatchResult {
 export interface MatchOptions {
   rawText: string
   budgetUsd?: number | null
+  budgetKrw?: number | null
+  currency?: 'USD' | 'KRW'
+  onSale?: boolean
+  deckOk?: boolean
+  hiddenGem?: boolean
   players?: number | null
   review: number
   korean?: boolean | null

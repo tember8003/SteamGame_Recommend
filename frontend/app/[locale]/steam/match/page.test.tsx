@@ -154,4 +154,40 @@ describe("MatchPage", () => {
     expect(html).not.toContain("Loading");
     expect(html).not.toContain("불러오는 중");
   });
+  it("세일 필터만 켜도 제출하고, 영어 화면은 달러 예산과 USD 를 보낸다", async () => {
+    vi.mocked(recommendMatch).mockResolvedValue({
+      criteria: { nlParseFailed: false }, games: [], reviews: [], explanations: [], shortfall: false,
+    });
+
+    render(<MatchView initialQuery="" />);
+    fireEvent.click(screen.getByLabelText("On Sale Only"));
+    fireEvent.change(screen.getByLabelText("Budget (USD)"), { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: /match/i }));
+
+    await waitFor(() => expect(recommendMatch).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(recommendMatch).mock.calls[0][0]).toMatchObject({
+      currency: "USD", budgetUsd: 20, budgetKrw: null, onSale: true, deckOk: false, hiddenGem: false,
+    });
+  });
+
+  it("한국어 화면은 원화 예산과 KRW 를 보내고 덱, 숨은 명작 필터를 싣는다", async () => {
+    vi.mocked(recommendMatch).mockResolvedValue({
+      criteria: { nlParseFailed: false }, games: [], reviews: [], explanations: [], shortfall: false,
+    });
+
+    render(
+      <LocaleProvider locale="ko">
+        <MatchView initialQuery="" />
+      </LocaleProvider>
+    );
+    fireEvent.change(screen.getByLabelText("예산 (원)"), { target: { value: "20000" } });
+    fireEvent.click(screen.getByLabelText("스팀 덱에서 돌아가는 게임만"));
+    fireEvent.click(screen.getByLabelText("숨은 명작만"));
+    fireEvent.click(screen.getByRole("button", { name: "매칭 받기" }));
+
+    await waitFor(() => expect(recommendMatch).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(recommendMatch).mock.calls[0][0]).toMatchObject({
+      currency: "KRW", budgetUsd: null, budgetKrw: 20000, onSale: false, deckOk: true, hiddenGem: true,
+    });
+  });
 });

@@ -1,6 +1,7 @@
 package SteamGame.recommend.infra.crawler;
 
 import SteamGame.recommend.infra.crawler.dto.AppTag;
+import SteamGame.recommend.infra.crawler.dto.PriceOffer;
 import SteamGame.recommend.infra.crawler.dto.StoreItem;
 import SteamGame.recommend.support.PostgresTestBase;
 import org.junit.jupiter.api.Test;
@@ -11,8 +12,10 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -201,5 +204,65 @@ public class CatalogUpsertRepositoryTest extends PostgresTestBase {
         repo.upsertItem(sparse(null, false, null));
 
         assertThat(jdbc.queryForObject("SELECT korean_support FROM games WHERE appid=570", Boolean.class)).isFalse();
+    }
+
+    static StoreItem paid(Integer price, Integer original, Instant endAt, Integer deck, Integer machine) {
+        return new StoreItem(570L, "Dota 2", "desc", "https://img/570", false, true, "Strategy",
+                price, LocalDate.of(2013, 7, 9), "Valve", "Valve", 100, new BigDecimal("82.00"), "Very Positive",
+                List.of(), original, endAt, deck, machine);
+    }
+
+    Map<String, Object> row() {
+        return jdbc.queryForMap("""
+                SELECT price, original_price, discount_end_at, deck_compat, machine_compat
+                FROM games WHERE appid = 570""");
+    }
+
+    // 할인이 끝나 원래 가격 없이 가격만 오면 할인 칸을 비운다, 남겨 두면 끝난 할인이 계속 보인다
+    @Test
+    void upsertItem_discountEnds_clearsOriginalPriceAndEnd() {
+        repo.upsertItem(paid(624, 2499, Instant.parse("2026-12-20T18:00:00Z"), 3, 2));
+        assertThat(row()).containsEntry("price", 624).containsEntry("original_price", 2499)
+                .containsEntry("deck_compat", 3).containsEntry("machine_compat", 2);
+        assertThat(row().get("discount_end_at")).isNotNull();
+
+        repo.upsertItem(paid(2499, null, null, 3, 2));
+        assertThat(row()).containsEntry("price", 2499).containsEntry("original_price", null)
+                .containsEntry("discount_end_at", null);
+    }
+
+    // 가격이 응답에서 빠진 날은 가격을 지키므로 그 가격의 할인 정보도 같이 지킨다, 호환 등급도 없으면 기존 값을 지킨다
+    @Test
+    void upsertItem_missingPriceAndPlatforms_keepsDiscountAndCompat() {
+        repo.upsertItem(paid(624, 2499, Instant.parse("2026-12-20T18:00:00Z"), 3, 2));
+
+        repo.upsertItem(paid(null, null, null, null, null));
+
+        assertThat(row()).containsEntry("price", 624).containsEntry("original_price", 2499)
+                .containsEntry("deck_compat", 3).containsEntry("machine_compat", 2);
+        assertThat(row().get("discount_end_at")).isNotNull();
+    }
+
+    // 원화 패스는 이미 있는 게임만 고친다, 없는 appid 는 새로 만들지 않고 건너뛴다
+    @Test
+    void updateKrwPrices_updatesExistingGamesOnly() {
+        repo.upsertItem(paid(624, 2499, null, null, null));
+
+        int updated = repo.updateKrwPrices(List.of(
+                new PriceOffer(570L, false, 675000, 2700000, Instant.parse("2027-01-04T18:00:00Z")),
+                new PriceOffer(999999L, false, 100, null, null)));
+
+        assertThat(updated).isEqualTo(1);
+        assertThat(jdbc.queryForMap("SELECT price_krw, original_price_krw FROM games WHERE appid = 570"))
+                .containsEntry("price_krw", 675000).containsEntry("original_price_krw", 2700000);
+        assertThat(jdbc.queryForObject("SELECT discount_end_at_krw FROM games WHERE appid = 570", java.sql.Timestamp.class))
+                .isEqualTo(java.sql.Timestamp.from(Instant.parse("2027-01-04T18:00:00Z")));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM games WHERE appid = 999999", Integer.class)).isZero();
+
+        // 무료가 되면 원화 가격도 비운다
+        repo.updateKrwPrices(List.of(new PriceOffer(570L, true, null, null, null)));
+        assertThat(jdbc.queryForMap("SELECT price_krw, original_price_krw, discount_end_at_krw FROM games WHERE appid = 570"))
+                .containsEntry("price_krw", null).containsEntry("original_price_krw", null)
+                .containsEntry("discount_end_at_krw", null);
     }
 }

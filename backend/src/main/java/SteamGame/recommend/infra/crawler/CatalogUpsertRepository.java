@@ -1,12 +1,17 @@
 package SteamGame.recommend.infra.crawler;
 
 import SteamGame.recommend.infra.crawler.dto.AppTag;
+import SteamGame.recommend.infra.crawler.dto.PriceOffer;
 import SteamGame.recommend.infra.crawler.dto.StoreItem;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.PreparedStatement;
+import java.sql.Timestamp;
+import java.sql.Types;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -27,10 +32,13 @@ public class CatalogUpsertRepository {
     // 태그는 상위 20개 구성이 자주 바뀌어 넣으면 대량 재임베딩이 생기므로 뺌, 장르도 상위 20개 태그에서 가중치 순으로 뽑은 값이라 같은 이유로 뺌
     // 그래서 태그와 장르만 바뀐 게임은 임베딩 글의 Tags, Genres 줄이 다음 설명 변경 때까지 예전 값으로 남음, 태그 구조는 GNN 벡터가 따로 반영함
     // SET 의 games.칼럼은 갱신 전 값이라 새 값과 견줄 수 있음, 새 값은 다른 칸과 같은 COALESCE 규칙으로 계산함
+    // 할인 칸은 가격과 묶어 다룸, 가격이 오면 할인이 없을 때 비워 끝난 할인을 지우고, 가격이 빠진 날은 가격과 함께 기존 값을 지킴
+    // 호환 등급은 platforms 가 빠지면 null 이라 기존 값을 지킴
     private static final String UPSERT_GAME = """
         INSERT INTO games (appid, name, description, image_url, is_free, korean_support, genres, price,
-                           release_date, developer, publisher, review_count)
-        VALUES (?, ?, ?, ?, ?, COALESCE(?::boolean, FALSE), ?, ?, ?, ?, ?, ?)
+                           release_date, developer, publisher, review_count,
+                           original_price, discount_end_at, deck_compat, machine_compat)
+        VALUES (?, ?, ?, ?, ?, COALESCE(?::boolean, FALSE), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (appid) DO UPDATE SET
             content_updated_at = CASE
                 WHEN games.name IS DISTINCT FROM EXCLUDED.name
@@ -46,8 +54,25 @@ public class CatalogUpsertRepository {
             release_date   = COALESCE(EXCLUDED.release_date, games.release_date),
             developer      = COALESCE(EXCLUDED.developer, games.developer),
             publisher      = COALESCE(EXCLUDED.publisher, games.publisher),
-            review_count   = EXCLUDED.review_count
+            review_count   = EXCLUDED.review_count,
+            original_price = CASE WHEN EXCLUDED.is_free THEN NULL
+                                  WHEN EXCLUDED.price IS NULL THEN games.original_price
+                                  ELSE EXCLUDED.original_price END,
+            discount_end_at = CASE WHEN EXCLUDED.is_free THEN NULL
+                                   WHEN EXCLUDED.price IS NULL THEN games.discount_end_at
+                                   ELSE EXCLUDED.discount_end_at END,
+            deck_compat    = COALESCE(EXCLUDED.deck_compat, games.deck_compat),
+            machine_compat = COALESCE(EXCLUDED.machine_compat, games.machine_compat)
         RETURNING id
+        """;
+
+    // 무료면 원화 가격을 비우고, 유료면 할인 여부와 상관없이 두 칸을 함께 덮어 끝난 할인을 지움
+    private static final String UPDATE_KRW = """
+        UPDATE games SET
+            price_krw          = CASE WHEN ? THEN NULL ELSE ? END,
+            original_price_krw = CASE WHEN ? THEN NULL ELSE ? END,
+            discount_end_at_krw = CASE WHEN ? THEN NULL ELSE CAST(? AS timestamptz) END
+        WHERE appid = ?
         """;
 
     // 리뷰 본문 칸은 detail 배치 소유라 요약 세 칸만 씀
@@ -60,6 +85,28 @@ public class CatalogUpsertRepository {
             review_score        = EXCLUDED.review_score
         """;
 
+    // 원화 패스 결과를 한 번에 씀, 카탈로그에 없는 appid 는 행이 없어 그냥 넘어가고 고친 행 수만 돌려줌
+    @Transactional
+    public int updateKrwPrices(List<PriceOffer> offers) {
+        if (offers.isEmpty()) return 0;
+        int[][] counts = jdbc.batchUpdate(UPDATE_KRW, offers, offers.size(), (ps, o) -> {
+            ps.setBoolean(1, o.isFree());
+            ps.setObject(2, o.price(), Types.INTEGER);
+            ps.setBoolean(3, o.isFree());
+            ps.setObject(4, o.originalPrice(), Types.INTEGER);
+            ps.setBoolean(5, o.isFree());
+            ps.setObject(6, o.discountEndAt() == null ? null : o.discountEndAt().atOffset(ZoneOffset.UTC), Types.TIMESTAMP_WITH_TIMEZONE);
+            ps.setLong(7, o.appid());
+        });
+        int updated = 0;
+        for (int[] batch : counts) {
+            for (int c : batch) {
+                if (c > 0) updated += c;
+            }
+        }
+        return updated;
+    }
+
     @Transactional
     public void upsertItem(StoreItem s) {
         Long gameId = jdbc.queryForObject(UPSERT_GAME, Long.class,
@@ -67,6 +114,9 @@ public class CatalogUpsertRepository {
                 s.genres(), s.price(),
                 s.releaseDate() == null ? null : java.sql.Date.valueOf(s.releaseDate()),
                 s.developer(), s.publisher(), s.reviewCount(),
+                s.originalPrice(),
+                s.discountEndAt() == null ? null : Timestamp.from(s.discountEndAt()),
+                s.deckCompat(), s.machineCompat(),
                 s.koreanSupport());
 
         jdbc.update(UPSERT_REVIEW_SUMMARY, s.appid(), s.reviewCount(), s.positivePercentage(), s.reviewScore());

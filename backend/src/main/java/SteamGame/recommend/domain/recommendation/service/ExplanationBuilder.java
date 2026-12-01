@@ -1,5 +1,6 @@
 package SteamGame.recommend.domain.recommendation.service;
 
+import SteamGame.recommend.domain.game.GamePrice;
 import SteamGame.recommend.domain.game.entity.Game;
 import SteamGame.recommend.domain.game.entity.Review;
 import SteamGame.recommend.domain.recommendation.MatchConstants;
@@ -9,6 +10,8 @@ import SteamGame.recommend.domain.recommendation.dto.RecommendationCriteria;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,31 +22,76 @@ import java.util.Map;
 @Service
 public class ExplanationBuilder {
 
+    // 끝난 할인 판정에 쓰는 시각, 테스트는 고정 시계를 넣음
+    private final Clock clock;
+
+    public ExplanationBuilder() {
+        this(Clock.systemUTC());
+    }
+
+    ExplanationBuilder(Clock clock) {
+        this.clock = clock;
+    }
+
     public MatchExplanation build(Game game, Review review, List<String> gameTags, RecommendationCriteria c,
                                    boolean moodPath, int rank, boolean reviewRelaxed, String likedGameName) {
         List<String> tags = gameTags == null ? List.of() : gameTags;
         boolean isFree = game != null && game.isFree();
-        Integer priceCents = game == null ? null : game.getPrice();
         Integer reviewCount = game == null ? null : game.getReviewCount();
         BigDecimal positivePct = review == null ? null : review.getPositivePercentage();
         Integer budgetCents = c.getBudgetCents();
         Integer players = c.getPlayers();
+        Instant now = clock.instant();
+        // 예산은 예산 통화 칸으로, 할인 표시는 화면 통화 칸으로 판정함, 둘이 다를 수 있음(자연어 예산은 달러)
+        GamePrice budgetPrice = (game == null || isFree) ? null : GamePrice.of(game, c.getBudgetCurrency(), now);
+        GamePrice shownPrice = (game == null || isFree) ? null : GamePrice.of(game, c.getCurrency(), now);
 
         List<ExplanationItem> reasons = new ArrayList<>();
         addBecauseYouLikedReason(reasons, likedGameName);
-        addPriceReason(reasons, isFree, priceCents, budgetCents);
+        addPriceReason(reasons, isFree, budgetPrice, budgetCents, c.getBudgetCurrency());
+        addOnSaleReason(reasons, shownPrice);
         addCoopReason(reasons, c.needsCoop(), tags);
         addSoloReason(reasons, players, tags);
         reasons.add(wellReviewedReason(positivePct, reviewCount));
+        addHiddenGemReason(reasons, reviewCount, positivePct);
         addMoodMatchReason(reasons, moodPath, rank);
 
         List<ExplanationItem> caveats = new ArrayList<>();
         addIf(caveats, c.needsCoop(), "PLAYER_COUNT_APPROX");
-        addIf(caveats, budgetCents != null && !isFree, "PRICE_NO_DISCOUNT");
+        addSalePriceBudgetCaveat(caveats, budgetPrice, budgetCents);
         addIf(caveats, c.hasMood() && !moodPath, "MOOD_UNAVAILABLE");
         addIf(caveats, reviewRelaxed, "REVIEW_RELAXED");
 
         return new MatchExplanation(reasons, caveats);
+    }
+
+    // 화면 통화로 지금 할인 중이면 할인율을 냄
+    private void addOnSaleReason(List<ExplanationItem> reasons, GamePrice shown) {
+        if (shown != null && shown.onSale() && shown.discountPct() != null) {
+            reasons.add(new ExplanationItem("ON_SALE", Map.of("discountPct", shown.discountPct())));
+        }
+    }
+
+    // 리뷰가 적고 평가가 높은 게임은 숨은 명작으로 알려 줌, 기준은 매칭 필터와 같음
+    private void addHiddenGemReason(List<ExplanationItem> reasons, Integer reviewCount, BigDecimal positivePct) {
+        if (reviewCount != null && positivePct != null
+                && reviewCount <= MatchConstants.HIDDEN_GEM_MAX_REVIEWS
+                && positivePct.compareTo(BigDecimal.valueOf(MatchConstants.HIDDEN_GEM_MIN_POSITIVE)) >= 0) {
+            reasons.add(new ExplanationItem("HIDDEN_GEM", Map.of()));
+        }
+    }
+
+    // 세일가로만 예산 안에 들면 세일이 끝나면 예산을 넘는다고 알려 줌, 종료 시각을 알면 함께 실음
+    private void addSalePriceBudgetCaveat(List<ExplanationItem> caveats, GamePrice price, Integer budgetCents) {
+        if (price == null || budgetCents == null || !price.onSale()) {
+            return;
+        }
+        if (price.finalCents() <= budgetCents && price.originalCents() > budgetCents) {
+            Map<String, Object> params = price.saleEndsAt() == null
+                    ? Map.of()
+                    : Map.of("endsAt", price.saleEndsAt().toString());
+            caveats.add(new ExplanationItem("SALE_PRICE_BUDGET", params));
+        }
     }
 
     // 취향에 가장 가까운 좋아요 게임이 정해졌을 때만 맨 앞에 지명 사유를 냄, 임계 판정과 이름 조회는 오케스트레이션 책임임
@@ -53,14 +101,16 @@ public class ExplanationBuilder {
         }
     }
 
-    // 무료면 IS_FREE 만, 아니면 예산 이내일 때만 WITHIN_BUDGET 을 냄
-    private void addPriceReason(List<ExplanationItem> reasons, boolean isFree, Integer priceCents, Integer budgetCents) {
+    // 무료면 IS_FREE 만, 아니면 예산 이내일 때만 WITHIN_BUDGET 을 냄, 화면이 금액을 그 통화로 쓰도록 통화를 함께 실음
+    private void addPriceReason(List<ExplanationItem> reasons, boolean isFree, GamePrice price, Integer budgetCents,
+                                GamePrice.Currency currency) {
         if (isFree) {
             reasons.add(new ExplanationItem("IS_FREE", Map.of()));
             return;
         }
-        if (budgetCents != null && priceCents != null && priceCents <= budgetCents) {
-            reasons.add(new ExplanationItem("WITHIN_BUDGET", Map.of("priceCents", priceCents, "budgetCents", budgetCents)));
+        if (budgetCents != null && price != null && price.finalCents() != null && price.finalCents() <= budgetCents) {
+            reasons.add(new ExplanationItem("WITHIN_BUDGET", Map.of(
+                    "priceCents", price.finalCents(), "budgetCents", budgetCents, "currency", currency.name())));
         }
     }
 

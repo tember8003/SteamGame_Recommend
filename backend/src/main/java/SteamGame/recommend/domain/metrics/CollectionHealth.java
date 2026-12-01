@@ -46,7 +46,7 @@ public final class CollectionHealth {
     // note 에서 화면으로 내보낼 수 있는 키, 배치들이 남기는 집계 값만 둔다
     private static final Set<String> NOTE_KEYS = Set.of("pages", "stop", "skipped", "unknownTags", "pairs",
             "processed", "failed", "withText", "noText", "malformed", "games", "tags", "hubTags", "auc",
-            "seconds", "cleared", "gate");
+            "seconds", "cleared", "gate", "krw");
     private static final Pattern NOTE_TOKEN = Pattern.compile("([A-Za-z]+)=([A-Za-z0-9._,:-]+)");
     private static final String API_DOWN = "(api_down)";
     private static final String FAILED_PREFIX = "FAILED:";

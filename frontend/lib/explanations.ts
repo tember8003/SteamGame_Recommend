@@ -1,5 +1,6 @@
 import type { ExplanationItem } from './types'
 import type { TFunction } from './i18n/useT'
+import { formatMoney, formatSaleEnd, type Currency } from './price'
 
 // 사유 코드 한 건을 현재 로케일 문구로 옮김, 미지 코드는 null 을 반환해 렌더에서 건너뛴다
 export function describeReason(item: ExplanationItem, t: TFunction): string | null {
@@ -20,8 +21,16 @@ export function describeReason(item: ExplanationItem, t: TFunction): string | nu
     case 'WITHIN_BUDGET': {
       const budgetCents = Number(p.budgetCents)
       if (!Number.isFinite(budgetCents)) return t('explain.reason.withinBudgetGeneric')
-      return t('explain.reason.withinBudget', { budget: Math.round(budgetCents / 100) })
+      // 통화가 없던 예전 응답은 달러로 본다
+      const currency: Currency = p.currency === 'KRW' ? 'KRW' : 'USD'
+      return t('explain.reason.withinBudget', { budget: formatMoney(budgetCents, currency) })
     }
+    case 'ON_SALE': {
+      const pct = Number(p.discountPct)
+      return Number.isFinite(pct) && pct > 0 ? t('explain.reason.onSale', { pct: Math.round(pct) }) : null
+    }
+    case 'HIDDEN_GEM':
+      return t('explain.reason.hiddenGem')
     case 'COOP_SUPPORTED':
       return t('explain.reason.coopSupported')
     case 'SOLO_FRIENDLY':
@@ -47,8 +56,10 @@ export function describeCaveat(item: ExplanationItem, t: TFunction): string | nu
   switch (item.code) {
     case 'PLAYER_COUNT_APPROX':
       return t('explain.caveat.playerCountApprox')
-    case 'PRICE_NO_DISCOUNT':
-      return t('explain.caveat.priceNoDiscount')
+    case 'SALE_PRICE_BUDGET': {
+      const end = formatSaleEnd(item.params?.endsAt)
+      return end ? t('explain.caveat.salePriceBudget', end) : t('explain.caveat.salePriceBudgetGeneric')
+    }
     case 'MOOD_UNAVAILABLE':
       return t('explain.caveat.moodUnavailable')
     case 'REVIEW_RELAXED':

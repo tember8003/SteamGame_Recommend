@@ -5,6 +5,7 @@ import SteamGame.recommend.domain.game.entity.Review;
 import SteamGame.recommend.domain.game.repository.ReviewRepository;
 import SteamGame.recommend.domain.recommendation.dto.ReviewResponseDTO;
 import SteamGame.recommend.domain.recommendation.dto.SteamAppDTO;
+import SteamGame.recommend.domain.game.GamePrice;
 import SteamGame.recommend.domain.game.entity.Game;
 import SteamGame.recommend.domain.game.mapper.GameMapper;
 import SteamGame.recommend.domain.game.repository.GameRepository;
@@ -133,9 +134,11 @@ public class GameService {
         boolean excludedCheck = c.getExcludeTags() != null && !c.getExcludeTags().isEmpty();
         List<String> excludedTag = (c.getExcludeTags() != null) ? c.getExcludeTags() : Collections.emptyList();
 
-        return gameRepository.findMatchNearest(qLiteral, c.getReview(), c.getKorean(), c.getFree(),
-                c.getBudgetCents(), requireCoop, coopTags, excludeList, excludeCount,
-                excludedCheck, excludedTag, poolK);
+        return gameRepository.findMatchNearestFiltered(qLiteral, c.getReview(), c.getKorean(), c.getFree(),
+                c.getBudgetCents(), c.getBudgetCurrency() == GamePrice.Currency.KRW, requireCoop, coopTags,
+                excludeList, excludeCount, excludedCheck, excludedTag,
+                c.isOnSale(), c.getCurrency() == GamePrice.Currency.KRW, c.isDeckOk(), c.isHiddenGem(),
+                MatchConstants.HIDDEN_GEM_MAX_REVIEWS, MatchConstants.HIDDEN_GEM_MIN_POSITIVE, poolK);
     }
 
     // 예산, 코옵 하드필터를 더한 품질(리뷰 수) 후보 poolK개를 그대로 반환, 임베딩이 없어도 후보에 포함됨
@@ -152,9 +155,11 @@ public class GameService {
         boolean excludedCheck = c.getExcludeTags() != null && !c.getExcludeTags().isEmpty();
         List<String> excludedTag = (c.getExcludeTags() != null) ? c.getExcludeTags() : Collections.emptyList();
 
-        return gameRepository.findMatchByQuality(c.getReview(), c.getKorean(), c.getFree(),
-                c.getBudgetCents(), requireCoop, coopTags, excludeList, excludeCount,
-                excludedCheck, excludedTag, poolK);
+        return gameRepository.findMatchByQualityFiltered(c.getReview(), c.getKorean(), c.getFree(),
+                c.getBudgetCents(), c.getBudgetCurrency() == GamePrice.Currency.KRW, requireCoop, coopTags,
+                excludeList, excludeCount, excludedCheck, excludedTag,
+                c.isOnSale(), c.getCurrency() == GamePrice.Currency.KRW, c.isDeckOk(), c.isHiddenGem(),
+                MatchConstants.HIDDEN_GEM_MAX_REVIEWS, MatchConstants.HIDDEN_GEM_MIN_POSITIVE, poolK);
     }
 
     public List<ReviewResponseDTO> ResponseList(List<SteamAppDTO> games){

@@ -19,6 +19,7 @@ class CatalogSyncServiceTest {
     final StoreItemParser parser = mock(StoreItemParser.class);
     final CatalogUpsertRepository upsert = mock(CatalogUpsertRepository.class);
     final JdbcTemplate jdbc = mock(JdbcTemplate.class);
+    final KrwPriceSyncService krw = mock(KrwPriceSyncService.class);
     CatalogSyncService service;
 
     static StoreItem game(long appid, int reviews) {
@@ -33,7 +34,7 @@ class CatalogSyncServiceTest {
         p.setCatalogMaxPages(5);
         p.setCatalogCallDelayMs(0);
         p.setMinReviews(50);
-        service = new CatalogSyncService(client, parser, upsert, jdbc, p);
+        service = new CatalogSyncService(client, parser, upsert, jdbc, p, krw);
         when(client.fetchTagList()).thenReturn("tags");
         when(parser.parseTagList("tags")).thenReturn(Map.of(1, "Action"));
     }
@@ -224,12 +225,39 @@ class CatalogSyncServiceTest {
         service.runSync();
 
         verify(jdbc).update(anyString(), any(), eq(2), eq(0),
-                eq("pages=3 stop=end-of-results skipped=1 unknownTags=4"), eq(7L));
+                eq("pages=3 stop=end-of-results skipped=1 unknownTags=4 krw=0"), eq(7L));
     }
 
     @Test
     void stopReason_labels() {
         assertThat(CatalogSyncService.StopReason.values()).hasSize(1);
         assertThat(CatalogSyncService.StopReason.END_OF_RESULTS.label()).isEqualTo("end-of-results");
+    }
+
+    // 달러 수집을 끝낸 뒤 원화 가격을 덮고, 고친 수를 note 에 남긴다
+    @Test
+    void afterCatalog_runsKrwPass_andRecordsCountInNote() {
+        when(jdbc.queryForObject(anyString(), eq(Long.class), any(Object[].class))).thenReturn(7L);
+        page(0, qp(1, List.of(game(1, 900)), 1));
+        page(2, qp(0, List.of(), 1));
+        when(krw.run()).thenReturn(7);
+
+        service.runSync();
+
+        verify(krw).run();
+        verify(jdbc).update(anyString(), any(), anyInt(), anyInt(), contains("krw=7"), any());
+    }
+
+    // 원화 패스가 실패하면 작업을 실패로 남겨 알림이 가게 한다, 달러 수집 결과는 이미 저장돼 있다
+    @Test
+    void krwPassFailure_failsTheRun() {
+        when(jdbc.queryForObject(anyString(), eq(Long.class), any(Object[].class))).thenReturn(7L);
+        page(0, qp(1, List.of(game(1, 900)), 1));
+        page(2, qp(0, List.of(), 1));
+        when(krw.run()).thenThrow(new IllegalStateException("원화 가격 page 3 에서 결과가 비어 있음"));
+
+        assertThatThrownBy(() -> service.runSync()).hasMessageContaining("원화");
+        verify(upsert).upsertItem(any());
+        verify(jdbc).update(anyString(), any(), anyInt(), anyInt(), startsWith("FAILED:"), any());
     }
 }

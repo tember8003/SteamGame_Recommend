@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import GameCard from "../GameCard";
+import { LocaleProvider } from "@/lib/i18n/LocaleProvider";
 import type { MatchExplanation, SteamApp } from "@/lib/types";
 
 // sgrFeedback 은 실제 fetch 를 태우므로 모듈째 목킹해 호출 인자만 검증함
@@ -150,5 +151,54 @@ describe("GameCard 설명", () => {
       />
     );
     expect(screen.getByText("Portal")).toBeInTheDocument();
+  });
+  describe("가격과 덱 배지", () => {
+    const SALE_GAME: SteamApp = {
+      ...BASE_GAME,
+      usd: { finalCents: 624, originalCents: 2499, discountPct: 75 },
+      krw: { finalCents: 675000, originalCents: 2700000, discountPct: 75 },
+      deckCompat: 3,
+    };
+
+    it("영어 화면은 달러 할인가와 원래 가격, 덱 검증 배지를 보여 줌", () => {
+      render(<GameCard game={SALE_GAME} />);
+
+      expect(screen.getByText("-75%")).toBeInTheDocument();
+      expect(screen.getByText("$24.99")).toBeInTheDocument();
+      expect(screen.getByText("$6.24")).toBeInTheDocument();
+      expect(screen.getByText("Steam Deck Verified")).toBeInTheDocument();
+    });
+
+    it("한국어 화면은 원화 가격을 보여 줌", () => {
+      render(
+        <LocaleProvider locale="ko">
+          <GameCard game={SALE_GAME} />
+        </LocaleProvider>
+      );
+
+      expect(screen.getByText("₩6,750")).toBeInTheDocument();
+      expect(screen.getByText("₩27,000")).toBeInTheDocument();
+      expect(screen.getByText("스팀 덱 검증됨")).toBeInTheDocument();
+    });
+
+    it("할인이 없으면 가격만, 화면 통화 가격이 없으면 가격 줄을 숨김", () => {
+      render(<GameCard game={{ ...BASE_GAME, usd: { finalCents: 1999 }, deckCompat: 1 }} />);
+      expect(screen.getByText("$19.99")).toBeInTheDocument();
+      expect(screen.queryByText(/%$/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Steam Deck/)).not.toBeInTheDocument();
+      cleanup();
+
+      render(
+        <LocaleProvider locale="ko">
+          <GameCard game={{ ...BASE_GAME, usd: { finalCents: 1999 } }} />
+        </LocaleProvider>
+      );
+      expect(screen.queryByText(/\$|₩/)).not.toBeInTheDocument();
+    });
+
+    it("무료 게임은 가격 대신 Free 를 보여 줌", () => {
+      render(<GameCard game={{ ...BASE_GAME, free: true }} />);
+      expect(screen.getByText("Free")).toBeInTheDocument();
+    });
   });
 });
