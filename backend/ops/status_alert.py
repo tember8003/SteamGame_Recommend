@@ -53,6 +53,11 @@ def issue_text(key):
         "UNREACHABLE": "상태 API 를 부르지 못함 (앱이나 Caddy 확인)",
         "TOKEN_REJECTED": "상태 API 가 토큰을 거부함 (APP_METRICS_TOKEN 확인)",
         "DISK_HIGH": f"디스크 사용량 {DISK_LIMIT_PCT}% 초과",
+        # 운영 경고, batch 칸에는 대상(제공자 이름 등)이 들어온다
+        "AI_QUOTA_NEAR": f"AI 일일 한도 80% 넘음 ({batch})",
+        "AI_SPIKE": "AI 호출이 평소의 5배 넘게 늘어남",
+        "ABUSE_SPIKE": "차단 요청(403, 429)이 평소의 5배 넘게 늘어남",
+        "FRONTEND_ERRORS": "브라우저 오류가 평소의 5배 넘게 늘어남",
     }.get(code, key)
 
 
@@ -188,7 +193,26 @@ def summary_text(status, fetch_error, disk, now=None):
     lines.append(f"게임 {data.get('games', 0):,}, 24시간 리뷰 저장 {data.get('reviewTextWrites24h', 0):,}, "
                  f"임베딩 없음 {data.get('embeddingMissing', 0):,}, GNN 벡터 없음 {data.get('tagVectorMissing', 0):,}")
     lines.append(f"마지막 이벤트 {kst(data.get('lastFunnelEventAt'))}, 마지막 추천 노출 {kst(data.get('lastImpressionAt'))}")
+    lines.extend(ops_lines(status.get("ops")))
     return "\n".join(lines)
+
+
+# 운영 지표 줄, 예전 백엔드처럼 ops 가 없으면 아무것도 붙이지 않는다
+def ops_lines(ops):
+    if not ops:
+        return []
+    ov = ops.get("overview") or {}
+    out = []
+    inflow = ov.get("inflowYesterday") or []
+    if inflow:
+        out.append("어제 유입 " + ", ".join(f"{s.get('source')} {s.get('visitors', 0)}" for s in inflow[:6]))
+    usage = []
+    for p in (ops.get("ai") or {}).get("providers") or []:
+        used = p.get("usedPercent")
+        usage.append(f"{p.get('provider')} {p.get('callsToday', 0):,}" + (f"({used}%)" if used is not None else ""))
+    out.append(f"AI 어제 {ov.get('aiCallsYesterday', 0):,}회, 한도 기준 오늘 " + ", ".join(usage)
+               + f" / 차단 요청 어제 {ov.get('blockedYesterday', 0):,} / 브라우저 오류 어제 {ov.get('clientErrorsYesterday', 0):,}")
+    return out
 
 
 def post_discord(webhook, text):

@@ -59,7 +59,15 @@ public class MetricsDashboardService {
         LocalDate first = range == DashboardRange.ALL ? queries.firstEventDate().orElse(null) : null;
         DashboardRange.Bounds b = range.bounds(clock, first);
         return new MetricsDashboardDTO(range.value(), b.fromDate().toString(), b.toDate().toString(),
-                DashboardRange.ZONE.getId(), funnels(b), trend(b), distribution(b), recommendations(b), shares(b));
+                DashboardRange.ZONE.getId(), funnels(b), trend(b), distribution(b), recommendations(b), shares(b), inflow(b));
+    }
+
+    private MetricsDashboardDTO.Inflow inflow(DashboardRange.Bounds b) {
+        List<MetricsDashboardDTO.SourceRow> sources = queries.inflowBySource(b).stream()
+                .map(r -> new MetricsDashboardDTO.SourceRow(r.source(), r.visitors(), r.selected(), r.completed())).toList();
+        List<MetricsDashboardDTO.CampaignRow> campaigns = queries.inflowByCampaign(b).stream()
+                .map(r -> new MetricsDashboardDTO.CampaignRow(r.source(), r.campaign(), r.visitors())).toList();
+        return new MetricsDashboardDTO.Inflow(sources, campaigns);
     }
 
     private MetricsDashboardDTO.Funnels funnels(DashboardRange.Bounds b) {

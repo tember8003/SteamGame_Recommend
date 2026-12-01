@@ -1,10 +1,13 @@
 package SteamGame.recommend.infra.llm;
 
+import SteamGame.recommend.domain.ops.AiUsageRecorder;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatusCode;
@@ -30,12 +33,22 @@ public class GroqChatProvider implements ChatCompletionProvider {
     private final String baseUrl;
     private final String model;
     private final long timeoutMs;
+    private final AiUsageRecorder usage;
 
+    // 사용량을 기록하지 않는 생성 경로, 단위 테스트가 쓴다
+    public GroqChatProvider(ObjectMapper objectMapper, WebClient.Builder webClientBuilder, String apiKey, String baseUrl,
+                            String model, long timeoutMs) {
+        this(objectMapper, webClientBuilder, apiKey, baseUrl, model, timeoutMs, AiUsageRecorder.NOOP);
+    }
+
+    @Autowired
     public GroqChatProvider(ObjectMapper objectMapper, WebClient.Builder webClientBuilder,
                              @Value("${app.groq.api-key:}") String apiKey,
                              @Value("${app.groq.base-url:https://api.groq.com/openai/v1/chat/completions}") String baseUrl,
                              @Value("${app.groq.model:openai/gpt-oss-20b}") String model,
-                             @Value("${app.groq.timeout-ms:5000}") long timeoutMs) {
+                             @Value("${app.groq.timeout-ms:5000}") long timeoutMs,
+                             AiUsageRecorder usage) {
+        this.usage = usage;
         this.objectMapper = objectMapper;
         this.webClient = LlmWebClientSupport.build(webClientBuilder);
         this.apiKey = apiKey;
@@ -84,16 +97,24 @@ public class GroqChatProvider implements ChatCompletionProvider {
                 )
         );
 
-        String raw = webClient.post()
-                .uri(baseUrl)
-                .header("Authorization", "Bearer " + apiKey)
-                .bodyValue(body)
-                .retrieve()
-                .onStatus(HttpStatusCode::isError, resp ->
-                        Mono.error(new ResponseStatusException(resp.statusCode(), "Groq API 오류")))
-                .bodyToMono(String.class)
-                .timeout(Duration.ofMillis(timeoutMs))
-                .block();
+        // 실제로 요청을 보낸 결과를 사용량에 남기고, 실패는 그대로 던져 서킷 브레이커가 세게 함
+        String raw;
+        try {
+            raw = webClient.post()
+                    .uri(baseUrl)
+                    .header("Authorization", "Bearer " + apiKey)
+                    .bodyValue(body)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, resp ->
+                            Mono.error(new ResponseStatusException(resp.statusCode(), "Groq API 오류")))
+                    .bodyToMono(String.class)
+                    .timeout(Duration.ofMillis(timeoutMs))
+                    .block();
+        } catch (RuntimeException e) {
+            usage.failure(AiUsageRecorder.GROQ, request.schemaName(), e);
+            throw e;
+        }
+        usage.success(AiUsageRecorder.GROQ, request.schemaName(), totalTokens(raw));
 
         try {
             JsonNode choices = objectMapper.readTree(raw).path("choices");
@@ -111,7 +132,20 @@ public class GroqChatProvider implements ChatCompletionProvider {
         }
     }
 
+    // 응답의 usage.total_tokens, 읽지 못하면 0
+    private long totalTokens(String raw) {
+        try {
+            return objectMapper.readTree(raw).path("usage").path("total_tokens").asLong(0);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     public Optional<String> fallback(ChatRequest request, Throwable ex) {
+        // 서킷이 열려 요청 자체를 보내지 않은 경우만 여기서 센다, 보낸 요청의 실패는 complete 에서 이미 셌음
+        if (ex instanceof CallNotPermittedException) {
+            usage.circuitOpen(AiUsageRecorder.GROQ, request.schemaName());
+        }
         log.info("Groq API 실패 (schema={}): {}", request.schemaName(), ex.getMessage());
         return Optional.empty();
     }

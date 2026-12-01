@@ -1,5 +1,6 @@
 package SteamGame.recommend.domain.metrics.service;
 
+import SteamGame.recommend.domain.ops.OpsStatusService;
 import SteamGame.recommend.domain.metrics.CollectionHealth;
 import SteamGame.recommend.domain.metrics.dto.MetricsStatusDTO;
 import SteamGame.recommend.domain.metrics.repository.StatusQueries;
@@ -28,22 +29,30 @@ public class MetricsStatusService {
     private final RecommendProperties recommendProperties;
     private final String revision;
     private final Clock clock;
+    // 운영 지표, 없으면(예전 시험 생성 경로) ops 를 비우고 운영 경고도 붙이지 않는다
+    private final OpsStatusService opsStatus;
 
     @Autowired
     public MetricsStatusService(StatusQueries queries, RecentErrors recentErrors, ApplicationContext applicationContext,
                                 RecommendProperties recommendProperties,
-                                @Value("${app.revision:unknown}") String revision) {
-        this(queries, recentErrors, applicationContext, recommendProperties, revision, Clock.systemUTC());
+                                @Value("${app.revision:unknown}") String revision, OpsStatusService opsStatus) {
+        this(queries, recentErrors, applicationContext, recommendProperties, revision, Clock.systemUTC(), opsStatus);
     }
 
     MetricsStatusService(StatusQueries queries, RecentErrors recentErrors, ApplicationContext applicationContext,
                          RecommendProperties recommendProperties, String revision, Clock clock) {
+        this(queries, recentErrors, applicationContext, recommendProperties, revision, clock, null);
+    }
+
+    MetricsStatusService(StatusQueries queries, RecentErrors recentErrors, ApplicationContext applicationContext,
+                         RecommendProperties recommendProperties, String revision, Clock clock, OpsStatusService opsStatus) {
         this.queries = queries;
         this.recentErrors = recentErrors;
         this.applicationContext = applicationContext;
         this.recommendProperties = recommendProperties;
         this.revision = revision;
         this.clock = clock;
+        this.opsStatus = opsStatus;
     }
 
     // 시각은 밀리초까지만 내보낸다, DB와 시계는 마이크로초까지 담는데 일부 브라우저는 소수 셋째 자리를 넘으면 날짜로 읽지 못함
@@ -75,7 +84,8 @@ public class MetricsStatusService {
                 .map(e -> new MetricsStatusDTO.ErrorEntry(iso(e.at()), e.status(), e.errorCode(), e.route()))
                 .toList();
 
-        return new MetricsStatusDTO(server, events, new MetricsStatusDTO.Errors(startedAt, counts, recent), collection());
+        MetricsStatusDTO.Ops ops = opsStatus == null ? null : opsStatus.ops();
+        return new MetricsStatusDTO(server, events, new MetricsStatusDTO.Errors(startedAt, counts, recent), collection(), ops);
     }
 
     // 기준 시각은 DB 의 now() 대신 주입한 시계에서 계산한다, 주기 초과 판정과 같은 순간을 보게 하고 시험에서 고정할 수 있게 함
@@ -101,7 +111,12 @@ public class MetricsStatusService {
         List<MetricsStatusDTO.Flag> flags = List.of(
                 new MetricsStatusDTO.Flag("similarInterleave", recommendProperties.isSimilarInterleaveEnabled()));
 
-        return new MetricsStatusDTO.Collection(jobs, data, flags,
+        // 운영 경고도 같은 목록에 붙여 화면과 디스코드 체크가 따로 손대지 않고 함께 다루게 함
+        List<MetricsStatusDTO.Warning> warnings = new java.util.ArrayList<>(
                 CollectionHealth.warnings(summaries, d.reviewTextWrites(), now));
+        if (opsStatus != null) {
+            warnings.addAll(opsStatus.warnings());
+        }
+        return new MetricsStatusDTO.Collection(jobs, data, flags, warnings);
     }
 }

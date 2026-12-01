@@ -1,9 +1,12 @@
 package SteamGame.recommend.infra.llm;
 
+import SteamGame.recommend.domain.ops.AiUsageRecorder;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatusCode;
@@ -29,10 +32,19 @@ public class GeminiChatProvider implements ChatCompletionProvider {
     private final WebClient webClient;
     private final String apiKey;
     private final String chatUrl;
+    private final AiUsageRecorder usage;
 
+    // 사용량을 기록하지 않는 생성 경로, 단위 테스트가 쓴다
+    public GeminiChatProvider(ObjectMapper objectMapper, WebClient.Builder webClientBuilder, String apiKey, String chatUrl) {
+        this(objectMapper, webClientBuilder, apiKey, chatUrl, AiUsageRecorder.NOOP);
+    }
+
+    @Autowired
     public GeminiChatProvider(ObjectMapper objectMapper, WebClient.Builder webClientBuilder,
                                @Value("${spring.ai.google.api-key:}") String apiKey,
-                               @Value("${app.gemini.chat-url:https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent}") String chatUrl) {
+                               @Value("${app.gemini.chat-url:https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent}") String chatUrl,
+                               AiUsageRecorder usage) {
+        this.usage = usage;
         this.objectMapper = objectMapper;
         this.webClient = LlmWebClientSupport.build(webClientBuilder);
         this.apiKey = apiKey;
@@ -62,15 +74,23 @@ public class GeminiChatProvider implements ChatCompletionProvider {
                 )
         );
 
-        String raw = webClient.post()
-                .uri(chatUrl + "?key=" + apiKey)
-                .bodyValue(body)
-                .retrieve()
-                .onStatus(HttpStatusCode::isError, resp ->
-                        Mono.error(new ResponseStatusException(resp.statusCode(), "Gemini API 오류")))
-                .bodyToMono(String.class)
-                .timeout(TIMEOUT)
-                .block();
+        // Groq 가 실패하거나 꺼져 있을 때만 여기로 오므로 이 호출 수가 곧 Gemini 대체 횟수다
+        String raw;
+        try {
+            raw = webClient.post()
+                    .uri(chatUrl + "?key=" + apiKey)
+                    .bodyValue(body)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, resp ->
+                            Mono.error(new ResponseStatusException(resp.statusCode(), "Gemini API 오류")))
+                    .bodyToMono(String.class)
+                    .timeout(TIMEOUT)
+                    .block();
+        } catch (RuntimeException e) {
+            usage.failure(AiUsageRecorder.GEMINI, request.schemaName(), e);
+            throw e;
+        }
+        usage.success(AiUsageRecorder.GEMINI, request.schemaName(), totalTokens(raw));
 
         try {
             JsonNode candidates = objectMapper.readTree(raw).path("candidates");
@@ -88,7 +108,19 @@ public class GeminiChatProvider implements ChatCompletionProvider {
         }
     }
 
+    // 응답의 usageMetadata.totalTokenCount, 읽지 못하면 0
+    private long totalTokens(String raw) {
+        try {
+            return objectMapper.readTree(raw).path("usageMetadata").path("totalTokenCount").asLong(0);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     public Optional<String> fallback(ChatRequest request, Throwable ex) {
+        if (ex instanceof CallNotPermittedException) {
+            usage.circuitOpen(AiUsageRecorder.GEMINI, request.schemaName());
+        }
         log.info("Gemini API 실패 (schema={}): {}", request.schemaName(), ex.getMessage());
         return Optional.empty();
     }

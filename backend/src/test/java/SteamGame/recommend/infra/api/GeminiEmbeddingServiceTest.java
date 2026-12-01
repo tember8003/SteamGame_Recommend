@@ -118,4 +118,27 @@ class GeminiEmbeddingServiceTest {
         assertThat(sentBody).contains("협동 호러 게임");
         assertThat(sentBody).doesNotContain("®").doesNotContain("™");
     }
+
+    // 임베딩은 보낸 글 수를 단위로 남기고, 검색어와 백필을 용도로 나눈다
+    @Test
+    void recordsUsage_textsPerPurpose() {
+        SteamGame.recommend.domain.ops.OpsRepository repo = org.mockito.Mockito.mock(SteamGame.recommend.domain.ops.OpsRepository.class);
+        EmbeddingProperties p = new EmbeddingProperties();
+        p.setBaseUrl(server.url("").toString().replaceAll("/$", ""));
+        p.setModel("gemini-embedding-001");
+        GeminiEmbeddingService s = new GeminiEmbeddingService(new ObjectMapper(), WebClient.builder(), p, "test",
+                new SteamGame.recommend.domain.ops.AiUsageRecorder(repo));
+        server.enqueue(new MockResponse().setHeader("Content-Type", "application/json")
+                .setBody("{\"embedding\":{\"values\":[0.1,0.2]}}"));
+        server.enqueue(new MockResponse().setHeader("Content-Type", "application/json")
+                .setBody("{\"embeddings\":[{\"values\":[0.1]},{\"values\":[0.2]},{\"values\":[0.3]}]}"));
+
+        s.embed("cozy");
+        s.embedBatch(java.util.List.of("a", "b", "c"));
+
+        org.mockito.Mockito.verify(repo).addAiUsage(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("gemini-embed"),
+                org.mockito.ArgumentMatchers.eq("query"), org.mockito.ArgumentMatchers.eq("ok"), org.mockito.ArgumentMatchers.eq(1L));
+        org.mockito.Mockito.verify(repo).addAiUsage(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("gemini-embed"),
+                org.mockito.ArgumentMatchers.eq("backfill"), org.mockito.ArgumentMatchers.eq("ok"), org.mockito.ArgumentMatchers.eq(3L));
+    }
 }

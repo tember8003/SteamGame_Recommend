@@ -101,4 +101,23 @@ class GroqChatProviderTest {
         assertThat(sentBody).contains("친구 3명이랑 호러 빼줘");
         assertThat(sentBody).doesNotContain("®").doesNotContain("™");
     }
+
+    // 보낸 요청은 성공이면 토큰 수와 함께, 실패면 결과 종류로 사용량에 남긴다
+    @Test
+    void recordsUsage_tokensOnSuccess_andRateLimitOnFailure() {
+        SteamGame.recommend.domain.ops.OpsRepository repo = org.mockito.Mockito.mock(SteamGame.recommend.domain.ops.OpsRepository.class);
+        GroqChatProvider p = new GroqChatProvider(objectMapper, WebClient.builder(), "k", url, "m", 5000,
+                new SteamGame.recommend.domain.ops.AiUsageRecorder(repo));
+        server.enqueue(new MockResponse().addHeader("Content-Type", "application/json").setBody(
+                "{\"choices\":[{\"message\":{\"content\":\"{}\"}}],\"usage\":{\"total_tokens\":321}}"));
+        server.enqueue(new MockResponse().setResponseCode(429));
+
+        p.complete(req());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> p.complete(req()));
+
+        org.mockito.Mockito.verify(repo).addAiUsage(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("groq"),
+                org.mockito.ArgumentMatchers.eq("c"), org.mockito.ArgumentMatchers.eq("ok"), org.mockito.ArgumentMatchers.eq(321L));
+        org.mockito.Mockito.verify(repo).addAiUsage(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("groq"),
+                org.mockito.ArgumentMatchers.eq("c"), org.mockito.ArgumentMatchers.eq("rate_limited"), org.mockito.ArgumentMatchers.eq(0L));
+    }
 }

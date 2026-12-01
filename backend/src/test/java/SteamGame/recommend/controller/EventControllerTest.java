@@ -86,4 +86,25 @@ class EventControllerTest {
         postEvent("{\"type\":\"LANDING_VISIT\"}", 202);
         postEvent("{\"type\":\"LANDING_VISIT\",\"clientId\":\"Ab_9-z\"}", 202);
     }
+
+    // 첫 방문은 유입원과 함께 남긴다
+    @Test
+    void landingVisit_withInflow_recordsLanding() throws Exception {
+        postEvent("{\"type\":\"LANDING_VISIT\",\"clientId\":\"c1\",\"source\":\"reddit\","
+                + "\"campaign\":\"r_steam_1202\",\"landing\":\"/steam/match\"}", 202);
+
+        verify(eventService).recordLanding("c1", "reddit", "r_steam_1202", "/steam/match");
+        verify(eventService, never()).record(any(), any(), any(), any());
+    }
+
+    // 유입원은 첫 방문에만, 정해진 글자만 받는다
+    @Test
+    void inflowOnOtherEvent_orBadSource_400() throws Exception {
+        postEvent("{\"type\":\"FEATURE_SELECT\",\"ref\":\"TASTE\",\"source\":\"reddit\"}", 400);
+        postEvent("{\"type\":\"LANDING_VISIT\",\"source\":\"Reddit Post!\"}", 400);
+        postEvent("{\"type\":\"LANDING_VISIT\",\"landing\":\"https://evil.example\"}", 400);
+
+        verify(eventService, never()).recordLanding(any(), any(), any(), any());
+        verify(eventService, never()).record(any(), any(), any(), any());
+    }
 }

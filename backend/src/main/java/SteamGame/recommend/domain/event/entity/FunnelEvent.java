@@ -46,11 +46,30 @@ public class FunnelEvent {
     @Column(name = "genre_code", length = 32)
     private String genreCode;
 
+    // 아래 세 칼럼은 LANDING_VISIT 에만 채운다, 다른 이벤트는 DB CHECK 가 막는다
+    @Column(name = "source", length = 32)
+    private String source;
+
+    @Column(name = "campaign", length = 64)
+    private String campaign;
+
+    @Column(name = "landing", length = 64)
+    private String landing;
+
     public FunnelEvent(String clientId, FunnelEventType eventType, String ref, ShareChannel channel) {
         this.clientId = clientId;
         this.eventType = eventType;
         this.ref = ref;
         this.channel = channel;
+    }
+
+    // 첫 방문 이벤트, 유입원을 모르면 세 칸 모두 null 이다
+    public static FunnelEvent landingVisit(String clientId, String source, String campaign, String landing) {
+        FunnelEvent e = new FunnelEvent(clientId, FunnelEventType.LANDING_VISIT, null, null);
+        e.source = source;
+        e.campaign = campaign;
+        e.landing = landing;
+        return e;
     }
 
     // 라이브러리 분석 완료 이벤트, genreCode 는 기록이 부족하면 null 이다
