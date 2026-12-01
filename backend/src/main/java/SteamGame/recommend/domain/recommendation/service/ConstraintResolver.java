@@ -1,6 +1,8 @@
 package SteamGame.recommend.domain.recommendation.service;
 
 import SteamGame.recommend.domain.game.GamePrice;
+import SteamGame.recommend.domain.ops.AiUsageRecorder;
+import SteamGame.recommend.domain.ops.OpsRepository;
 import SteamGame.recommend.domain.recommendation.dto.MatchRequestDTO;
 import SteamGame.recommend.domain.recommendation.dto.ParsedConstraints;
 import SteamGame.recommend.domain.recommendation.dto.RecommendationCriteria;
@@ -23,11 +25,19 @@ public class ConstraintResolver {
     private final GeminiConstraintService parser;
     private final CacheService cache;
     private final ObjectMapper objectMapper;
+    private final AiUsageRecorder usage;
 
     public ConstraintResolver(GeminiConstraintService parser, CacheService cache, ObjectMapper objectMapper) {
+        this(parser, cache, objectMapper, AiUsageRecorder.NOOP);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ConstraintResolver(GeminiConstraintService parser, CacheService cache, ObjectMapper objectMapper,
+                              AiUsageRecorder usage) {
         this.parser = parser;
         this.cache = cache;
         this.objectMapper = objectMapper;
+        this.usage = usage;
     }
 
     public RecommendationCriteria resolve(MatchRequestDTO req) {
@@ -48,6 +58,8 @@ public class ConstraintResolver {
                 // 해시,캐시 조회,역직렬화 중 어떤 실패든 미스로 취급해 파서로 자가치유함
                 parsed = null;
             }
+            // 캐시 적중이면 AI 를 부르지 않는다, 적중률을 AI 사용량 화면에서 보려고 남김
+            usage.record(OpsRepository.CACHE_PROVIDER, "constraints", parsed != null ? "hit" : "miss", 0);
             if (parsed == null) {
                 parsed = parser.parseConstraints(rawText);
                 if (parsed == null) {

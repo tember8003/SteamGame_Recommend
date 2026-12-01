@@ -7,13 +7,11 @@ import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { localeHref } from "@/lib/i18n/routing";
 import { useT } from "@/lib/i18n/useT";
 import styles from "./page.module.css";
-import { useEffect } from 'react';
-import { recordLandingVisit, recordTasteEvent } from '@/lib/taste/api';
+import { recordTasteEvent } from '@/lib/taste/api';
 
 export default function Home() {
   const t = useT();
   const locale = useLocale();
-  useEffect(() => { recordLandingVisit() }, []);
   return (
     <div className={styles.page}>
       <a className={styles.skipLink} href="#village">{t("landing.skip")}</a>

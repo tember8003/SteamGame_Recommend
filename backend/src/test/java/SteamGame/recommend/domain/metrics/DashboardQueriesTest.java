@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 // StatusQueriesTest 와 애너테이션을 똑같이 둬 테스트 컨텍스트와 연결 풀을 함께 쓴다, 달라지면 컨텍스트가 하나 더 생겨 공유 테스트 DB의 연결 한도를 넘음
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DashboardQueries.class, StatusQueries.class})
+@Import({DashboardQueries.class, StatusQueries.class, SteamGame.recommend.domain.ops.OpsRepository.class})
 class DashboardQueriesTest extends PostgresTestBase {
 
     @Autowired JdbcTemplate jdbc;
@@ -105,18 +105,20 @@ class DashboardQueriesTest extends PostgresTestBase {
     }
 
     @Test
-    void trendVisitorsAreDistinctPerDayAndCountsAreEvents() {
+    // 완료도 퍼널과 같이 사람 수로 센다, 같은 사람이 두 번 끝내도 1 이다
+    void trendCountsDistinctPeopleForVisitsAndCompletes() {
         event("a", "LANDING_VISIT", null, null, "2026-11-03T01:00:00Z");
         event("a", "LANDING_VISIT", null, null, "2026-11-03T02:00:00Z");
         event("b", "LANDING_VISIT", null, null, "2026-11-03T03:00:00Z");
         event("a", "TEST_COMPLETE", "EMCS", null, "2026-11-03T04:00:00Z");
         event("a", "TEST_COMPLETE", "EMCS", null, "2026-11-03T05:00:00Z");
-        library(null, "STARTER", "INNOCENT", null, "2026-11-03T06:00:00Z");
+        library("c", "STARTER", "INNOCENT", null, "2026-11-03T06:00:00Z");
+        library("c", "STARTER", "INNOCENT", null, "2026-11-03T07:00:00Z");
 
         DashboardQueries.Daily d = queries.trend(WEEK).get(0);
 
         assertThat(d.visitors()).isEqualTo(2);
-        assertThat(d.testCompletes()).isEqualTo(2);
+        assertThat(d.testCompletes()).isEqualTo(1);
         assertThat(d.libraryCompletes()).isEqualTo(1);
     }
 
@@ -196,5 +198,28 @@ class DashboardQueriesTest extends PostgresTestBase {
         assertThat(queries.impressionsByContext(WEEK)).containsEntry("INPUT", 1L);
         assertThat(queries.feedback(WEEK)).containsExactly(new DashboardQueries.FeedbackCount("INPUT", "UP", 1));
         assertThat(queries.topImpressions(WEEK, 20)).containsExactly(new DashboardQueries.AppidCount(10, 1));
+    }
+
+    private void landing(String client, String source, String campaign, String utc) {
+        jdbc.update("INSERT INTO funnel_event (client_id, event_type, source, campaign, created_at) "
+                + "VALUES (?, 'LANDING_VISIT', ?, ?, ?::timestamptz)", client, source, campaign, utc);
+    }
+
+    // 그 사람의 기간 안 첫 방문 유입원에 기능 선택과 완료를 묶는다
+    @Test
+    void inflowBySource_attributesToFirstVisit() {
+        landing("a", "reddit", "r_steam", "2026-11-03T01:00:00Z");
+        landing("a", "google", null, "2026-11-04T01:00:00Z");
+        event("a", "FEATURE_SELECT", "TASTE", null, "2026-11-04T02:00:00Z");
+        event("a", "TEST_COMPLETE", "EMCS", null, "2026-11-04T03:00:00Z");
+        landing("b", "reddit", "r_steam", "2026-11-03T05:00:00Z");
+        landing("c", null, null, "2026-11-03T05:00:00Z");
+        event("c", "FEATURE_SELECT", "LIBRARY", null, "2026-11-03T06:00:00Z");
+
+        assertThat(queries.inflowBySource(WEEK)).containsExactly(
+                new DashboardQueries.SourceRow("reddit", 2, 1, 1),
+                new DashboardQueries.SourceRow("unknown", 1, 1, 0));
+        assertThat(queries.inflowByCampaign(WEEK)).containsExactly(
+                new DashboardQueries.CampaignRow("reddit", "r_steam", 2));
     }
 }

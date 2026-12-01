@@ -47,6 +47,12 @@ public class DashboardQueries {
     public record AppidCount(long appid, long count) {
     }
 
+    public record SourceRow(String source, long visitors, long selected, long completed) {
+    }
+
+    public record CampaignRow(String source, String campaign, long visitors) {
+    }
+
     private static Timestamp ts(java.time.OffsetDateTime t) {
         return Timestamp.from(t.toInstant());
     }
@@ -84,15 +90,53 @@ public class DashboardQueries {
     }
 
     // 이벤트가 있는 날만 돌려준다, 빈 날 채우기는 서비스가 한다
+    // 완료도 퍼널처럼 사람 수로 센다, 횟수로 세면 한 사람이 여러 번 분석한 날 그래프와 퍼널이 어긋났음
     public List<Daily> trend(DashboardRange.Bounds b) {
         return jdbc.query("SELECT " + KST_DATE + " AS d,"
                         + " COUNT(DISTINCT client_id) FILTER (WHERE event_type = 'LANDING_VISIT') AS visitors,"
-                        + " COUNT(*) FILTER (WHERE event_type = 'TEST_COMPLETE') AS tests,"
-                        + " COUNT(*) FILTER (WHERE event_type = 'LIBRARY_COMPLETE') AS libs"
+                        + " COUNT(DISTINCT client_id) FILTER (WHERE event_type = 'TEST_COMPLETE') AS tests,"
+                        + " COUNT(DISTINCT client_id) FILTER (WHERE event_type = 'LIBRARY_COMPLETE') AS libs"
                         + " FROM funnel_event WHERE " + FUNNEL_TYPES + " AND created_at >= ? AND created_at < ?"
                         + " GROUP BY d ORDER BY d",
                 (rs, i) -> new Daily(rs.getObject("d", LocalDate.class), rs.getLong("visitors"), rs.getLong("tests"),
                         rs.getLong("libs")), ts(b.from()), ts(b.to()));
+    }
+
+    // 사람마다 기간 안 첫 방문의 유입원을 정하고, 그 사람이 기간 안에 기능을 골랐는지, 끝까지 갔는지를 센다
+    public List<SourceRow> inflowBySource(DashboardRange.Bounds b) {
+        return jdbc.query("""
+                WITH first_visit AS (
+                  SELECT DISTINCT ON (client_id) client_id, COALESCE(source, 'unknown') AS src
+                  FROM funnel_event
+                  WHERE event_type = 'LANDING_VISIT' AND client_id IS NOT NULL AND created_at >= ? AND created_at < ?
+                  ORDER BY client_id, created_at
+                ), acted AS (
+                  SELECT client_id,
+                         BOOL_OR(event_type = 'FEATURE_SELECT') AS selected,
+                         BOOL_OR(event_type IN ('TEST_COMPLETE', 'LIBRARY_COMPLETE')) AS completed
+                  FROM funnel_event
+                  WHERE event_type IN ('FEATURE_SELECT', 'TEST_COMPLETE', 'LIBRARY_COMPLETE')
+                    AND client_id IS NOT NULL AND created_at >= ? AND created_at < ?
+                  GROUP BY client_id
+                )
+                SELECT f.src, COUNT(*) AS visitors,
+                       COUNT(*) FILTER (WHERE a.selected) AS selected,
+                       COUNT(*) FILTER (WHERE a.completed) AS completed
+                FROM first_visit f LEFT JOIN acted a ON a.client_id = f.client_id
+                GROUP BY f.src ORDER BY visitors DESC, f.src
+                """, (rs, i) -> new SourceRow(rs.getString("src"), rs.getLong("visitors"), rs.getLong("selected"),
+                rs.getLong("completed")), ts(b.from()), ts(b.to()), ts(b.from()), ts(b.to()));
+    }
+
+    // 캠페인이 붙은 첫 방문만 센다, 레딧 글마다 다른 utm_campaign 을 달면 글별 성과가 보인다
+    public List<CampaignRow> inflowByCampaign(DashboardRange.Bounds b) {
+        return jdbc.query("""
+                SELECT COALESCE(source, 'unknown') AS src, campaign, COUNT(DISTINCT client_id) AS visitors
+                FROM funnel_event
+                WHERE event_type = 'LANDING_VISIT' AND campaign IS NOT NULL AND created_at >= ? AND created_at < ?
+                GROUP BY src, campaign ORDER BY visitors DESC, src, campaign LIMIT 20
+                """, (rs, i) -> new CampaignRow(rs.getString("src"), rs.getString("campaign"), rs.getLong("visitors")),
+                ts(b.from()), ts(b.to()));
     }
 
     public Map<String, Long> countByRef(String eventType, DashboardRange.Bounds b) {

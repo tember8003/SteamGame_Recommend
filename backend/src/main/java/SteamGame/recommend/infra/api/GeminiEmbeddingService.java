@@ -1,12 +1,15 @@
 package SteamGame.recommend.infra.api;
 
+import SteamGame.recommend.domain.ops.AiUsageRecorder;
 import SteamGame.recommend.infra.embedding.EmbeddingProperties;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.codec.json.JacksonJsonEncoder;
@@ -37,10 +40,24 @@ public class GeminiEmbeddingService {
     private final WebClient webClient;
     private final EmbeddingProperties props;
     private final String gemini_api_key;
+    private final AiUsageRecorder usage;
 
+    // 검색어 임베딩과 백필 임베딩을 사용량에서 나눠 보려고 쓰는 용도 이름
+    static final String PURPOSE_QUERY = "query";
+    static final String PURPOSE_BACKFILL = "backfill";
+
+    // 사용량을 기록하지 않는 생성 경로, 단위 테스트가 쓴다
+    public GeminiEmbeddingService(ObjectMapper objectMapper, WebClient.Builder webClientBuilder,
+                                  EmbeddingProperties props, String gemini_api_key) {
+        this(objectMapper, webClientBuilder, props, gemini_api_key, AiUsageRecorder.NOOP);
+    }
+
+    @Autowired
     public GeminiEmbeddingService(ObjectMapper objectMapper, WebClient.Builder webClientBuilder,
                                   EmbeddingProperties props,
-                                  @Value("${spring.ai.google.api-key}") String gemini_api_key) {
+                                  @Value("${spring.ai.google.api-key}") String gemini_api_key,
+                                  AiUsageRecorder usage) {
+        this.usage = usage;
         this.objectMapper = objectMapper;
         this.props = props;
         this.gemini_api_key = gemini_api_key;
@@ -66,7 +83,7 @@ public class GeminiEmbeddingService {
                 "outputDimensionality", props.getDimension()
         );
 
-        String raw = post(props.getModel() + ":embedContent", body, Duration.ofSeconds(5));
+        String raw = post(props.getModel() + ":embedContent", body, Duration.ofSeconds(5), PURPOSE_QUERY, 1);
 
         try {
             JsonNode values = objectMapper.readTree(raw).path("embedding").path("values");
@@ -97,7 +114,8 @@ public class GeminiEmbeddingService {
         Map<String, Object> body = Map.of("requests", requests);
 
         // 배치는 응답이 커서 단건보다 오래 걸림 → 배치 전용 타임아웃 사용
-        String raw = post(props.getModel() + ":batchEmbedContents", body, Duration.ofMillis(props.getBatchTimeoutMs()));
+        String raw = post(props.getModel() + ":batchEmbedContents", body, Duration.ofMillis(props.getBatchTimeoutMs()),
+                PURPOSE_BACKFILL, texts.size());
 
         try {
             JsonNode embeddings = objectMapper.readTree(raw).path("embeddings");
@@ -112,18 +130,26 @@ public class GeminiEmbeddingService {
         }
     }
 
-    private String post(String pathAndMethod, Map<String, Object> body, Duration timeout) {
-        return webClient
-                .post()
-                .uri(props.getBaseUrl() + "/" + pathAndMethod + "?key=" + gemini_api_key)
-                .bodyValue(body)
-                .retrieve()
-                .onStatus(HttpStatusCode::isError, resp ->
-                        Mono.error(new ResponseStatusException(resp.statusCode(), "Gemini Embedding API 오류"))
-                )
-                .bodyToMono(String.class)
-                .timeout(timeout)
-                .block();
+    // @Retry 가 다시 부를 때마다 이 메서드를 거치므로 재시도로 나간 요청도 한 번씩 센다, 무료 한도는 실제 요청 수로 깎임
+    private String post(String pathAndMethod, Map<String, Object> body, Duration timeout, String purpose, int texts) {
+        try {
+            String raw = webClient
+                    .post()
+                    .uri(props.getBaseUrl() + "/" + pathAndMethod + "?key=" + gemini_api_key)
+                    .bodyValue(body)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, resp ->
+                            Mono.error(new ResponseStatusException(resp.statusCode(), "Gemini Embedding API 오류"))
+                    )
+                    .bodyToMono(String.class)
+                    .timeout(timeout)
+                    .block();
+            usage.success(AiUsageRecorder.GEMINI_EMBED, purpose, texts);
+            return raw;
+        } catch (RuntimeException e) {
+            usage.failure(AiUsageRecorder.GEMINI_EMBED, purpose, e);
+            throw e;
+        }
     }
 
     private float[] toFloatArray(JsonNode values) {
@@ -135,11 +161,17 @@ public class GeminiEmbeddingService {
     }
 
     public float[] fallbackEmbed(String text, Throwable ex) {
+        if (ex instanceof CallNotPermittedException) {
+            usage.circuitOpen(AiUsageRecorder.GEMINI_EMBED, PURPOSE_QUERY);
+        }
         log.info("Embedding API 실패 (len={}): {}", text == null ? 0 : text.length(), ex.getMessage());
         return null;
     }
 
     public List<float[]> fallbackEmbedBatch(List<String> texts, Throwable ex) {
+        if (ex instanceof CallNotPermittedException) {
+            usage.circuitOpen(AiUsageRecorder.GEMINI_EMBED, PURPOSE_BACKFILL);
+        }
         log.info("Batch embedding API 실패 (size={}): {}", texts == null ? 0 : texts.size(), ex.getMessage());
         return Collections.emptyList();
     }

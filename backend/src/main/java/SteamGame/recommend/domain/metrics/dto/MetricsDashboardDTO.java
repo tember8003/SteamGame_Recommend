@@ -12,7 +12,14 @@ public record MetricsDashboardDTO(
         List<Daily> trend,
         Distribution distribution,
         Recommendations recommendations,
-        Shares shares) {
+        Shares shares,
+        Inflow inflow) {
+
+    // 유입 영역이 생기기 전의 응답 모양
+    public MetricsDashboardDTO(String range, String from, String to, String timezone, Funnels funnels, List<Daily> trend,
+                               Distribution distribution, Recommendations recommendations, Shares shares) {
+        this(range, from, to, timezone, funnels, trend, distribution, recommendations, shares, null);
+    }
 
     public record Step(String step, long visitors) {
     }
@@ -45,5 +52,16 @@ public record MetricsDashboardDTO(
     }
 
     public record Shares(ShareStat taste, ShareStat library) {
+    }
+
+    // 유입원은 기간 안에서 그 사람의 첫 방문 유입원으로 정한다, 유입원을 기록하기 전 방문은 unknown
+    // selected 는 기능을 고른 사람, completed 는 취향 테스트나 라이브러리 분석을 끝낸 사람 수다
+    public record SourceRow(String source, long visitors, long selected, long completed) {
+    }
+
+    public record CampaignRow(String source, String campaign, long visitors) {
+    }
+
+    public record Inflow(List<SourceRow> sources, List<CampaignRow> campaigns) {
     }
 }

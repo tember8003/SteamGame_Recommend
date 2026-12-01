@@ -1,6 +1,7 @@
 import { ApiError, fireAndForget, tasteRequest } from '../api';
 import { getClientId } from '../clientId';
 import type { Locale } from '../i18n/locales';
+import type { Inflow } from '../inflow';
 import type { ExplanationItem, SteamApp } from '../types';
 import { getTasteType, type TasteType } from './catalog';
 
@@ -30,12 +31,13 @@ export function recordTasteEvent(type: EventType, ref?: string, channel?: 'LINK'
   fireAndForget('/api/events', { type, ref, channel, clientId: optionalClientId() });
 }
 let landingInMemory = false;
-export function recordLandingVisit() {
+// 세션당 한 번만 남긴다, 유입원(inflow)은 첫 방문 이벤트에만 실을 수 있다
+export function recordLandingVisit(inflow?: Inflow) {
   try {
     if (sessionStorage.getItem('playalike_landing_visit')) return;
     sessionStorage.setItem('playalike_landing_visit', '1');
   } catch { if (landingInMemory) return; landingInMemory = true }
-  recordTasteEvent('LANDING_VISIT');
+  fireAndForget('/api/events', { type: 'LANDING_VISIT', clientId: optionalClientId(), ...inflow });
 }
 const post = <T>(path: string, body: unknown) => tasteRequest<T>(path, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),

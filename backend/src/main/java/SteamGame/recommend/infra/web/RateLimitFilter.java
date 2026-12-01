@@ -41,7 +41,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
             Map.entry("/api/library/share", "library-share"),
             // 시작할 때마다 세션을 메모리 캐시에 1~2시간 담으므로 반복 호출로 메모리를 채우지 못하게 막음
             Map.entry("/api/choice/start", "choice-start"),
-            Map.entry("/api/review-guess/start", "review-guess-start")
+            Map.entry("/api/review-guess/start", "review-guess-start"),
+            // 브라우저 오류 보고, 페이지가 깨지면 한 사람이 여러 번 보낼 수 있어 넉넉하되 막아 둠
+            Map.entry("/api/client-errors", "client-errors")
     );
 
     // 이 경로들은 POST가 아닌 요청은 제한하지 않는다

@@ -106,6 +106,29 @@ class SummaryTest(unittest.TestCase):
         text = sa.summary_text(None, "UNREACHABLE", 41)
         self.assertIn("[경고] 상태 API 를 부르지 못함", text)
 
+    def test_summary_adds_ops_lines_when_present(self):
+        s = status()
+        s["ops"] = {
+            "overview": {"aiCallsYesterday": 120, "blockedYesterday": 3, "clientErrorsYesterday": 1,
+                         "inflowYesterday": [{"source": "reddit", "visitors": 12}, {"source": "direct", "visitors": 4}]},
+            "ai": {"providers": [{"provider": "groq", "callsToday": 40, "usedPercent": 4},
+                                 {"provider": "gemini", "callsToday": 2, "usedPercent": None}]},
+        }
+        text = sa.summary_text(s, None, 41, now=datetime(2026, 12, 3, 0, 0, tzinfo=timezone.utc))
+        self.assertIn("어제 유입 reddit 12, direct 4", text)
+        self.assertIn("groq 40(4%)", text)
+        self.assertIn("gemini 2 /", text)
+        self.assertIn("차단 요청 어제 3", text)
+
+    # ops 가 없는 예전 백엔드 응답이면 운영 줄을 붙이지 않는다
+    def test_summary_without_ops_has_no_ops_lines(self):
+        text = sa.summary_text(status(), None, 41, now=datetime(2026, 12, 3, 0, 0, tzinfo=timezone.utc))
+        self.assertNotIn("AI 어제", text)
+
+    def test_ops_warning_labels(self):
+        self.assertIn("gemini-embed", sa.issue_text("AI_QUOTA_NEAR:gemini-embed"))
+        self.assertIn("5배", sa.issue_text("ABUSE_SPIKE:requests"))
+
 
 class ReadEnvTest(unittest.TestCase):
 

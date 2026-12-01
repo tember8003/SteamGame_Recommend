@@ -19,8 +19,12 @@ describe('taste API contract', () => {
     const fetcher = vi.fn().mockResolvedValue({ ok: true, status: 202, json });
     vi.stubGlobal('fetch', fetcher);
     sessionStorage.clear();
-    recordLandingVisit(); recordLandingVisit();
+    recordLandingVisit({ source: 'reddit', campaign: 'r_steam', landing: '/steam/match' }); recordLandingVisit();
     expect(fetcher).toHaveBeenCalledTimes(1);
+    // 첫 방문에는 유입원이 함께 실린다
+    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({
+      type: 'LANDING_VISIT', source: 'reddit', campaign: 'r_steam', landing: '/steam/match',
+    });
     expect(json).not.toHaveBeenCalled();
     fireAndForget('/event', { type: 'TEST_START' });
     expect(fetcher.mock.calls.at(-1)?.[1]).toMatchObject({ headers: { 'Content-Type': 'application/json' }, keepalive: true });

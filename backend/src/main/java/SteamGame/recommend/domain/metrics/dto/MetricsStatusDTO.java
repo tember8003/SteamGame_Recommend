@@ -3,7 +3,12 @@ package SteamGame.recommend.domain.metrics.dto;
 import java.util.List;
 
 // 관리자 운영 상태 응답, 기간과 무관한 지금 상태만 담는다
-public record MetricsStatusDTO(Server server, List<Event> recentEvents, Errors errors, Collection collection) {
+// ops 는 운영 지표(신호등, AI 사용량, 거부 요청, 프론트 오류)다, 운영 지표 서비스 없이 만든 응답에서는 null
+public record MetricsStatusDTO(Server server, List<Event> recentEvents, Errors errors, Collection collection, Ops ops) {
+
+    public MetricsStatusDTO(Server server, List<Event> recentEvents, Errors errors, Collection collection) {
+        this(server, recentEvents, errors, collection, null);
+    }
 
     // flywayVersion은 버전 있는 성공 기록이 없으면 null로 둔다
     public record Server(String revision, String startedAt, String flywayVersion) {
@@ -46,7 +51,51 @@ public record MetricsStatusDTO(Server server, List<Event> recentEvents, Errors e
     public record Flag(String name, boolean enabled) {
     }
 
-    // batchType 은 특정 작업에 묶이지 않는 경고면 null 이다
+    // batchType 은 특정 작업에 묶이지 않는 경고면 null 이다, 운영 경고는 대상(제공자 이름, ai, requests, frontend)을 담는다
     public record Warning(String code, String batchType) {
+    }
+
+    public record Ops(Overview overview, Ai ai, Rejects rejects, ClientErrors clientErrors) {
+    }
+
+    // 오늘과 어제(한국 날짜) 숫자를 나란히 둔다, 방문과 완료는 사람 수, blocked 는 403 과 429 를 더한 수
+    // inflowYesterday 는 어제 유입원별 방문자 수로 디스코드 일일 요약에 쓴다
+    public record Overview(long visitorsToday, long visitorsYesterday, long completersToday, long completersYesterday,
+                           long aiCallsToday, long aiCallsYesterday, long blockedToday, long blockedYesterday,
+                           long clientErrorsToday, long clientErrorsYesterday, List<SourceCount> inflowYesterday) {
+    }
+
+    public record SourceCount(String source, long visitors) {
+    }
+
+    // callsToday 는 태평양 날짜 기준이다, 한도를 적지 않으면 dailyLimit 과 usedPercent 가 null
+    public record AiProvider(String provider, long callsToday, Integer dailyLimit, Integer usedPercent) {
+    }
+
+    // units 는 채팅이면 토큰, 임베딩이면 보낸 글 수, today 는 한국 날짜 기준이다
+    public record AiRow(String provider, String purpose, String outcome, long calls, long units) {
+    }
+
+    public record Circuit(String name, String state) {
+    }
+
+    public record Ai(List<AiProvider> providers, List<AiRow> today, List<AiRow> week, List<Circuit> circuits) {
+    }
+
+    public record RejectRow(String route, int status, long today, long week) {
+    }
+
+    // ipHash 는 날마다 바뀌는 소금을 친 해시 앞부분이다, IP 원문은 어디에도 남기지 않는다
+    public record IpCount(String ipHash, long count) {
+    }
+
+    public record Rejects(List<RejectRow> routes, List<IpCount> topIps) {
+    }
+
+    // recent 는 지금 칸과 바로 앞 칸(최대 2시간)의 합, rows 는 7일 동안 많이 난 순
+    public record ClientErrorRow(String kind, String page, String message, long count, String lastHour) {
+    }
+
+    public record ClientErrors(long recent, List<ClientErrorRow> rows) {
     }
 }

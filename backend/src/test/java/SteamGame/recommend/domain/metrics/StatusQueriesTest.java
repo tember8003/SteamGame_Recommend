@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 // DashboardQueriesTest 와 애너테이션을 똑같이 둬 테스트 컨텍스트와 연결 풀을 함께 쓴다, 달라지면 컨텍스트가 하나 더 생겨 공유 테스트 DB의 연결 한도를 넘음
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DashboardQueries.class, StatusQueries.class})
+@Import({DashboardQueries.class, StatusQueries.class, SteamGame.recommend.domain.ops.OpsRepository.class})
 class StatusQueriesTest extends PostgresTestBase {
 
     @Autowired JdbcTemplate jdbc;
