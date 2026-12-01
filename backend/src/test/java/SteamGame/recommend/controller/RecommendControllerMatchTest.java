@@ -91,4 +91,13 @@ class RecommendControllerMatchTest {
         MatchExplanation explanation = new MatchExplanation(List.of(), List.of());
         return new MatchResultDTO(criteria, List.of(game), List.of(), List.of(explanation), false);
     }
+
+    // 자유 서술은 Gemini 로 가므로 500자를 넘으면 받지 않는다
+    @Test
+    void tooLongRawTextReturns400() throws Exception {
+        String longText = "a".repeat(501);
+        mvc.perform(post("/api/recommend/match").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rawText\":\"" + longText + "\"}"))
+                .andExpect(status().isBadRequest());
+    }
 }
