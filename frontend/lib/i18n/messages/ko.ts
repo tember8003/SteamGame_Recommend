@@ -74,7 +74,7 @@ export const ko: Messages = {
     subtitle: "원하는 것을 설명하고 조건을 몇 가지 정하면 이유와 함께 추천을 받아요",
     panelTitle: "내 요구사항",
     describeLabel: "원하는 게임을 설명해 주세요",
-    describePlaceholder: "예: '친구와 짧은 저녁에 즐길 편안한 협동 게임'",
+    describePlaceholder: "예: '친구와 함께 즐길 편안한 협동 게임'",
     constraints: "조건",
     budget: "예산 (원)",
     onSale: "세일 중인 게임만",

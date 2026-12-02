@@ -312,4 +312,45 @@ class GlobalExceptionHandlerTest {
         assertThat(recorder.snapshot().recent()).extracting(RecentErrors.Entry::errorCode)
                 .containsExactlyInAnyOrder("LIBRARY_PRIVATE", "NOT_FOUND");
     }
+
+    // 405 는 횟수만 세고 최근 오류 목록에는 남기지 않는다
+    @Test
+    void methodNotSupported_is405WithAllow_andOnlyCounted() {
+        RecentErrors recorder = new RecentErrors();
+        GlobalExceptionHandler h = new GlobalExceptionHandler(providerOf(recorder));
+
+        ResponseEntity<GlobalExceptionHandler.ErrorResponse> res = h.handleMethodNotSupported(
+                new org.springframework.web.HttpRequestMethodNotSupportedException("GET", List.of("POST")));
+
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
+        assertThat(res.getHeaders().getAllow()).containsExactly(org.springframework.http.HttpMethod.POST);
+        assertThat(res.getBody().getErrorCode()).isEqualTo("METHOD_NOT_ALLOWED");
+        assertThat(recorder.snapshot().recent()).isEmpty();
+        assertThat(recorder.snapshot().counts()).singleElement()
+                .satisfies(c -> {
+                    assertThat(c.status()).isEqualTo(405);
+                    assertThat(c.errorCode()).isEqualTo("METHOD_NOT_ALLOWED");
+                });
+    }
+
+    // 방화벽 거부 사유는 응답과 기록에 남기지 않고 요청 거절 횟수만 센다
+    @Test
+    void requestRejected_is400WithoutReason_andOnlyCounted() {
+        RecentErrors recorder = new RecentErrors();
+        GlobalExceptionHandler h = new GlobalExceptionHandler(providerOf(recorder));
+
+        ResponseEntity<GlobalExceptionHandler.ErrorResponse> res = h.handleRequestRejected(
+                new org.springframework.security.web.firewall.RequestRejectedException(
+                        "The HTTP header value \"secret\u0007\" is not allowed."));
+
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(res.getBody().getErrorCode()).isEqualTo("REQUEST_REJECTED");
+        assertThat(res.getBody().getMessage()).doesNotContain("secret");
+        assertThat(recorder.snapshot().recent()).isEmpty();
+        assertThat(recorder.snapshot().counts()).singleElement()
+                .satisfies(c -> {
+                    assertThat(c.status()).isEqualTo(400);
+                    assertThat(c.errorCode()).isEqualTo("REQUEST_REJECTED");
+                });
+    }
 }
