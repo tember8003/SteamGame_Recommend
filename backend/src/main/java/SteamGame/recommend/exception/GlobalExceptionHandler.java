@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.web.firewall.RequestRejectedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -66,6 +68,40 @@ public class GlobalExceptionHandler {
         // 봇이 임의 주소를 찔러 보는 경우가 많아 횟수만 센다, 목록에는 넣지 않는다
         safeCount(404, "NOT_FOUND");
         return ResponseEntity.notFound().build();
+    }
+
+    // 지원하지 않는 메서드로 온 요청은 405 로 응답한다
+    // 대부분 봇이 보낸 요청이므로 404 와 마찬가지로 횟수만 세고 최근 오류 목록에는 남기지 않는다
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleMethodNotSupported(HttpRequestMethodNotSupportedException e) {
+        log.warn("Method not supported: {}", e.getMethod());
+
+        ErrorResponse errorResponse = ErrorResponse.builder()
+                .errorCode("METHOD_NOT_ALLOWED")
+                .message("Method not allowed")
+                .timestamp(LocalDateTime.now())
+                .build();
+
+        safeCount(HttpStatus.METHOD_NOT_ALLOWED.value(), "METHOD_NOT_ALLOWED");
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .headers(e.getHeaders())
+                .body(errorResponse);
+    }
+
+    // 방화벽은 헤더 값을 읽는 시점에 검사하므로, 컨트롤러가 헤더를 읽다가 거부되면 이 처리기로 온다
+    // 거부 사유에는 요청 원문의 일부가 들어 있으므로 응답과 기록에 남기지 않고 요청 거절 횟수만 센다
+    @ExceptionHandler(RequestRejectedException.class)
+    public ResponseEntity<ErrorResponse> handleRequestRejected(RequestRejectedException e) {
+        log.warn("Request rejected by firewall");
+
+        ErrorResponse errorResponse = ErrorResponse.builder()
+                .errorCode("REQUEST_REJECTED")
+                .message("Invalid request")
+                .timestamp(LocalDateTime.now())
+                .build();
+
+        safeCount(HttpStatus.BAD_REQUEST.value(), "REQUEST_REJECTED");
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
     }
 
     //Steam API exception

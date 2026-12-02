@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -129,5 +130,14 @@ class SecurityConfigTest {
 
         assertThat(registered.checkOrigin("https://sgr-frontend-git-feature.vercel.app")).isNotNull();
         assertThat(registered.checkOrigin("https://evil.example")).isNull();
+    }
+
+    // POST 만 받는 경로에 GET 을 보내면 405 와 Allow 헤더가 나온다
+    @Test
+    void unsupportedMethod_is405WithAllowHeader() throws Exception {
+        mockMvc.perform(get("/api/recommend/input"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string("Allow", org.hamcrest.Matchers.containsString("POST")))
+                .andExpect(jsonPath("$.errorCode").value("METHOD_NOT_ALLOWED"));
     }
 }

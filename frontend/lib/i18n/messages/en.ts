@@ -72,7 +72,7 @@ export const en = {
     subtitle: "Describe what you want and set a few constraints to get picks with reasons",
     panelTitle: "Your Requirements",
     describeLabel: "Describe your ideal game",
-    describePlaceholder: "e.g., 'a relaxing co-op game for a short evening with a friend'",
+    describePlaceholder: "e.g., 'a relaxing co-op game to play with a friend'",
     constraints: "Constraints",
     budget: "Budget (USD)",
     onSale: "On Sale Only",
