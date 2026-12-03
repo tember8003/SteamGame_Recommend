@@ -7,6 +7,8 @@ import GlassPanel from "@/components/ui/GlassPanel";
 import { useT } from "@/lib/i18n/useT";
 import { reviewGuessAnswer, reviewGuessResult, reviewGuessStart } from "@/lib/api";
 import { roundProgress } from "@/lib/miniGame";
+// Steam 리뷰 원문의 서식 태그(BBCode)를 지워 글자만 보여 준다
+import { stripSteamMarkup } from "@/lib/steamMarkup";
 import type {
   ReviewGuessAnswerResponse,
   ReviewGuessGame,
@@ -272,11 +274,11 @@ export default function ReviewGuessPage() {
                   <div className={styles.reviewContent}>
                     <div className={`${styles.reviewCard} ${styles.positive}`}>
                       <h4>{t("reviewGuess.positiveReview")}</h4>
-                      <div className={styles.reviewText}>{currentRound.positiveReview}</div>
+                      <div className={styles.reviewText}>{stripSteamMarkup(currentRound.positiveReview)}</div>
                     </div>
                     <div className={`${styles.reviewCard} ${styles.negative}`}>
                       <h4>{t("reviewGuess.negativeReview")}</h4>
-                      <div className={styles.reviewText}>{currentRound.negativeReview}</div>
+                      <div className={styles.reviewText}>{stripSteamMarkup(currentRound.negativeReview)}</div>
                     </div>
                   </div>
                 </div>
