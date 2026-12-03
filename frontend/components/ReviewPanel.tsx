@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useT } from "@/lib/i18n/useT";
+import { stripSteamMarkup } from "@/lib/steamMarkup";
 import type { ReviewResponse } from "@/lib/types";
 import styles from "./ReviewPanel.module.css";
 
@@ -58,8 +59,9 @@ export default function ReviewPanel({ review, options }: { review: ReviewRespons
 
   const positiveRating = review?.positiveRating ?? 0;
   const reviewSummary = review?.reviewSummary || t("review.noRating");
-  const positiveReview = review?.positiveReview ?? "";
-  const negativeReview = review?.negativeReview ?? "";
+  // Steam 리뷰 원문의 서식 태그를 먼저 지운다, 그래야 150자 미리보기가 보이는 글자 기준으로 잘리고 서식만 있던 리뷰는 빠진다
+  const positiveReview = stripSteamMarkup(review?.positiveReview ?? "");
+  const negativeReview = stripSteamMarkup(review?.negativeReview ?? "");
 
   return (
     <div className={styles.reviewSection}>

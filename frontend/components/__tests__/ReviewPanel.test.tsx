@@ -24,4 +24,34 @@ describe("ReviewPanel", () => {
     expect(screen.queryByText("Pos Hours")).not.toBeInTheDocument();
     expect(container.textContent).not.toMatch(/\dh\b/);
   });
+
+  // Steam 리뷰 원문에는 서식 태그(BBCode)가 섞여 온다, 2026-12-03 랜덤 추천에서 [b]...[/b] 가 그대로 보였다
+  const TEXT_OPTS = { showHeader: false, showRatingBar: false, showReviewText: true };
+
+  it("리뷰 원문의 Steam 서식 태그를 지우고 글자만 보여 준다", () => {
+    const { container } = render(
+      <ReviewPanel review={{ positiveRating: 98, positiveReview: "Yes, [b]it's good![/b]" }} options={TEXT_OPTS} />
+    );
+    expect(screen.getByText("Yes, it's good!")).toBeInTheDocument();
+    expect(container.textContent).not.toContain("[b]");
+  });
+
+  // 태그를 지우기 전에 자르면 태그 글자 수까지 150자에 들어가고, 태그가 반쯤 잘려 남을 수 있다
+  it("미리보기 길이는 태그를 지운 뒤의 글자 수로 판단한다", () => {
+    const visible = "a".repeat(145);
+    render(<ReviewPanel review={{ positiveRating: 90, positiveReview: `[b]${visible}[/b]` }} options={TEXT_OPTS} />);
+    expect(screen.getByText(visible)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: en.review.showMore })).not.toBeInTheDocument();
+  });
+
+  it("서식만 있던 리뷰는 빈 칸으로 그리지 않는다", () => {
+    render(
+      <ReviewPanel
+        review={{ positiveRating: 90, positiveReview: "[img]https://a.example/x.png[/img]", negativeReview: "too short" }}
+        options={TEXT_OPTS}
+      />
+    );
+    expect(screen.queryByText(en.review.positiveReview)).not.toBeInTheDocument();
+    expect(screen.getByText("too short")).toBeInTheDocument();
+  });
 });
