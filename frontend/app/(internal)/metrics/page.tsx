@@ -8,11 +8,13 @@ import ChapterNav from "./ChapterNav";
 import { chapterFromHash } from "./chapters";
 import type { ChapterId } from "./chapters";
 import Funnel from "./Funnel";
-import OverviewCards from "./OverviewCards";
+import InflowPanel from "./InflowPanel";
+import OverviewCards, { TodayCards } from "./OverviewCards";
 import StatusPanel from "./StatusPanel";
 import TrendChart from "./TrendChart";
 import TypeGrid from "./TypeGrid";
-import { CONTEXT_LABEL, CRIME_LABEL, errorTotals, FEATURE_LABEL, LEDGER_LABEL, libraryGenreLabel, num, pct, ratio } from "./format";
+import { contextLabel, crimeLabel, errorTotals, featureLabel, ledgerLabel, libraryGenreLabel, num, pct, ratio, warningsOfKind } from "./format";
+import type { WarningKind } from "./format";
 import styles from "./dashboard.module.css";
 
 const TOKEN_KEY = "playloom_metrics_token";
@@ -216,9 +218,21 @@ export default function MetricsPage() {
   else if (d) meta = `${d.from} ~ ${d.to}${loadedAt ? ` 갱신 ${loadedAt.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}` : ""}`;
   // 화면 숫자가 보여 주는 기간의 이름, 요청 중에 누른 버튼이 아니라 받은 응답의 기간을 쓴다
   const shownRangeLabel = RANGES.find(r => r.value === d?.range)?.label ?? "";
+  // 운영 경고도 수집 경고와 같은 목록으로 오므로, 메뉴마다 자기 종류의 경고가 있을 때만 점을 찍는다
+  const hasWarning = (kind: WarningKind) => !!status && warningsOfKind(status.collection.warnings, kind).length > 0;
+  const has5xx = !!status && errorTotals(status.errors.counts).server > 0;
+  // 서버, 오류 메뉴는 5xx 와 브라우저 오류 경고를 함께 본다
+  // 화면 읽기 프로그램은 점의 숨은 문구만 들으므로 둘 다 있으면 둘 다 알린다
+  const hasFrontendWarning = hasWarning("frontend");
+  let serverAlert: string | undefined;
+  if (has5xx && hasFrontendWarning) serverAlert = "5xx 오류와 경고 있음";
+  else if (has5xx) serverAlert = "5xx 오류 있음";
+  else if (hasFrontendWarning) serverAlert = "경고 있음";
   const navAlerts: Partial<Record<ChapterId, string>> = {
-    collection: status && status.collection.warnings.length > 0 ? "경고 있음" : undefined,
-    server: status && errorTotals(status.errors.counts).server > 0 ? "5xx 오류 있음" : undefined,
+    ai: hasWarning("ai") ? "경고 있음" : undefined,
+    abuse: hasWarning("abuse") ? "경고 있음" : undefined,
+    collection: hasWarning("collection") ? "경고 있음" : undefined,
+    server: serverAlert,
   };
 
   return (
@@ -244,13 +258,13 @@ export default function MetricsPage() {
         <ChapterNav active={chapter.id} onSelect={chooseChapter} alerts={navAlerts} />
 
         <div className={styles.content}>
-          {/* 대시보드 오류와 첫 로딩 표시는 기간을 쓰는 영역에서만 보인다, 수집과 서버 영역은 운영 상태만 보여 줌 */}
+          {/* 대시보드 오류와 첫 로딩 표시는 기간을 쓰는 영역에서만 보인다, 운영 상태 영역(AI, 남용, 수집, 서버)은 운영 상태만 보여 줌 */}
           {chapter.usesRange && error ? <p role="alert" className={styles.error}>{error}</p> : null}
           {chapter.usesRange && loading && !d ? <p className={styles.meta}>불러오는 중</p> : null}
 
           {chapter.id === "overview" ? (
             <>
-              {/* 새로고침 버튼은 수집, 서버 영역에만 있어 개요에서도 다시 부를 수 있게 둔다 */}
+              {/* 새로고침 버튼은 운영 상태 영역(AI, 남용, 수집, 서버)에만 있어 개요에서도 다시 부를 수 있게 둔다 */}
               {statusError ? (
                 <div className={styles.retryRow}>
                   <p role="alert" className={styles.error}>{statusError}</p>
@@ -262,6 +276,7 @@ export default function MetricsPage() {
                 dashboard={d} dashboardLoading={loading} dashboardError={error} rangeLabel={shownRangeLabel}
                 status={status} statusLoading={statusLoading} statusError={statusError} onSelect={openFromCard}
               />
+              <TodayCards ops={status?.ops} onSelect={openFromCard} />
               {d ? (
                 <>
                   <section className={styles.kpis} aria-label="요약">
@@ -275,6 +290,8 @@ export default function MetricsPage() {
               ) : null}
             </>
           ) : null}
+
+          {chapter.id === "inflow" && d ? <InflowPanel inflow={d.inflow} /> : null}
 
           {chapter.id === "visits" && d ? (
             <>
@@ -296,7 +313,7 @@ export default function MetricsPage() {
               <h2>결과 분포</h2>
               <h3>기능 선택</h3>
               <BarList ariaLabel="기능 선택" items={d.distribution.features.map(f => ({
-                label: FEATURE_LABEL[f.code] ?? f.code, value: f.count, note: pct(f.count, featureTotal),
+                label: featureLabel(f.code), value: f.count, note: pct(f.count, featureTotal),
               }))} />
               <div className={styles.two}>
                 <div><h3>취향 유형</h3><TypeGrid counts={d.distribution.tasteTypes} /></div>
@@ -306,10 +323,10 @@ export default function MetricsPage() {
                     <>
                       {recordedSince > d.from ? <p className={styles.note}>{recordedSince} 전의 분석에는 판정 기록이 없음</p> : null}
                       <BarList title="장부" ariaLabel="장부 판정" items={d.distribution.libraryLedger.map(c => ({
-                        label: LEDGER_LABEL[c.code] ?? c.code, code: c.code, value: c.count,
+                        label: ledgerLabel(c.code), code: c.code, value: c.count,
                       }))} />
                       <BarList title="판결문" ariaLabel="판결문 판정" items={d.distribution.libraryCrime.map(c => ({
-                        label: CRIME_LABEL[c.code] ?? c.code, code: c.code, value: c.count,
+                        label: crimeLabel(c.code), code: c.code, value: c.count,
                       }))} />
                       <BarList title="장르" ariaLabel="장르 거점" items={d.distribution.libraryGenre.map(c => ({
                         label: libraryGenreLabel(c.code), code: c.code, value: c.count,
@@ -329,7 +346,7 @@ export default function MetricsPage() {
                   <thead><tr><th>경로</th><th>노출</th><th>좋아요</th><th>싫어요</th><th>클릭</th><th>좋아요율</th></tr></thead>
                   <tbody>
                     {d.recommendations.contexts.map(c => (
-                      <tr key={c.context}><td title={c.context}>{CONTEXT_LABEL[c.context] ?? c.context}</td><td>{num(c.impressions)}</td><td>{num(c.up)}</td>
+                      <tr key={c.context}><td title={c.context}>{contextLabel(c.context)}</td><td>{num(c.impressions)}</td><td>{num(c.up)}</td>
                         <td>{num(c.down)}</td><td>{num(c.click)}</td><td>{ratio(c.impressions > 0 ? c.upRate : null)}</td></tr>
                     ))}
                   </tbody>
@@ -364,7 +381,7 @@ export default function MetricsPage() {
             </>
           ) : null}
 
-          {chapter.id === "collection" || chapter.id === "server" ? (
+          {chapter.id === "ai" || chapter.id === "abuse" || chapter.id === "collection" || chapter.id === "server" ? (
             <StatusPanel view={chapter.id} status={status} error={statusError} loading={statusLoading} onRefresh={refreshStatus} />
           ) : null}
         </div>

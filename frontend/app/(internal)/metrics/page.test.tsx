@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import MetricsPage from './page';
 import { fetchDashboard, fetchStatus, DashboardAuthError } from './api';
-import type { Dashboard, Status } from './types';
+import type { Dashboard, Ops, Status } from './types';
 
 vi.mock('./api', () => ({
   fetchDashboard: vi.fn(),
@@ -641,7 +641,7 @@ describe('MetricsPage chapters', () => {
     await waitFor(() => expect(screen.getByTestId('card-visitors')).not.toHaveTextContent('불러오지 못함'));
   });
 
-  // 수집, 서버 영역의 새로고침 버튼은 개요에 없으므로 개요의 오류 문구 옆에서 다시 부를 수 있어야 한다
+  // 운영 상태 영역(AI, 남용, 수집, 서버)의 새로고침 버튼은 개요에 없으므로 개요의 오류 문구 옆에서 다시 부를 수 있어야 한다
   it('retries the status request from the overview error', async () => {
     localStorage.setItem(TOKEN_KEY, 'secret');
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
@@ -684,6 +684,44 @@ describe('MetricsPage chapters', () => {
     expect(within(chapterButton('방문')).queryByText('경고 있음')).not.toBeInTheDocument();
   });
 
+  // 백엔드는 운영 경고(AI, 차단 요청, 브라우저 오류)를 수집 경고와 같은 목록에 담아 보낸다
+  it('keeps operations warnings out of the collection warning list', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue({
+      ...statusWithIssues,
+      collection: {
+        ...statusWithIssues.collection,
+        warnings: [
+          { code: 'JOB_STALE', batchType: 'embed_backfill' },
+          { code: 'AI_SPIKE', batchType: 'ai' },
+          { code: 'ABUSE_SPIKE', batchType: 'requests' },
+        ],
+      },
+    });
+    render(<MetricsPage />);
+    goTo('수집');
+    const warnings = await screen.findByLabelText('수집 경고');
+    expect(within(warnings).getByText('임베딩 주기 초과')).toBeInTheDocument();
+    expect(within(warnings).queryByText(/AI/)).not.toBeInTheDocument();
+    expect(within(warnings).queryByText(/차단 요청/)).not.toBeInTheDocument();
+  });
+
+  it('counts every warning on the overview card but marks the collection menu only for job warnings', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue({
+      ...sampleStatus,
+      collection: { ...sampleStatus.collection, warnings: [{ code: 'AI_SPIKE', batchType: 'ai' }] },
+    });
+    render(<MetricsPage />);
+    const card = await screen.findByTestId('card-warnings');
+    await waitFor(() => expect(card).toHaveAttribute('data-tone', 'bad'));
+    expect(within(card).getByText('경고')).toBeInTheDocument();
+    expect(card).toHaveTextContent('1');
+    expect(within(chapterButton('수집')).queryByText('경고 있음')).not.toBeInTheDocument();
+  });
+
   it('shows no chapter menu on the token screen', async () => {
     render(<MetricsPage />);
     expect(await screen.findByLabelText('접근 토큰')).toBeInTheDocument();
@@ -699,5 +737,467 @@ describe('MetricsPage chapters', () => {
     expect(await screen.findByLabelText('접근 토큰')).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: '대시보드 영역' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('서버 상태')).not.toBeInTheDocument();
+  });
+});
+
+// 유입원과 캠페인 숫자는 기간을 따르는 대시보드 응답(inflow)에서 온다
+const sampleWithInflow: Dashboard = {
+  ...sample,
+  inflow: {
+    sources: [
+      { source: 'reddit', visitors: 10, selected: 6, completed: 3 },
+      { source: 'direct', visitors: 4, selected: 1, completed: 0 },
+    ],
+    campaigns: [{ source: 'reddit', campaign: 'r_sideproject', visitors: 7 }],
+  },
+};
+
+describe('MetricsPage inflow chapter', () => {
+  it('shows visits, selections and completions per source with the completion rate', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sampleWithInflow);
+    vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
+    render(<MetricsPage />);
+    goTo('유입');
+    const sources = await screen.findByLabelText('유입원별');
+    const reddit = within(sources).getByText('reddit').closest('tr')!;
+    for (const value of ['10', '6', '3', '30%']) expect(within(reddit).getByText(value)).toBeInTheDocument();
+    // direct 는 꼬리표도 referrer 도 없는 방문이라 한국어 이름으로 보여 준다
+    const direct = within(sources).getByText('직접 방문').closest('tr')!;
+    expect(within(direct).getByText('0%')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: '기간' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#inflow');
+  });
+
+  it('lists visits per campaign', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sampleWithInflow);
+    vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
+    render(<MetricsPage />);
+    goTo('유입');
+    const campaigns = await screen.findByLabelText('캠페인별');
+    const row = within(campaigns).getByText('r_sideproject').closest('tr')!;
+    expect(within(row).getByText('reddit')).toBeInTheDocument();
+    expect(within(row).getByText('7')).toBeInTheDocument();
+    // 두 표는 세는 기준이 달라 숫자가 서로 맞지 않을 수 있으므로 표마다 기준을 따로 적는다
+    expect(within(screen.getByLabelText('유입원별')).getByText(/첫 방문 유입원으로 셉니다/)).toBeInTheDocument();
+    expect(within(campaigns).getByText(/캠페인 링크로 들어온 사람 수/)).toBeInTheDocument();
+  });
+
+  // 유입원을 기록하기 전(#90 배포 전)의 방문은 백엔드가 unknown 으로 묶어 보낸다
+  it('names visits recorded before inflow tracking as such', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue({
+      ...sample, inflow: { sources: [{ source: 'unknown', visitors: 30, selected: 10, completed: 4 }], campaigns: [] },
+    });
+    vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
+    render(<MetricsPage />);
+    goTo('유입');
+    const sources = await screen.findByLabelText('유입원별');
+    expect(within(sources).getByText('기록 전')).toBeInTheDocument();
+  });
+
+  // 방문자가 ?ref=__proto__ 로 들어오면 그 글자가 유입원으로 저장된다, 이때도 유입 화면이 깨지면 안 된다
+  it('renders a source named after an inherited object property as plain text', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue({
+      ...sample,
+      inflow: {
+        sources: [{ source: '__proto__', visitors: 1, selected: 0, completed: 0 }],
+        campaigns: [{ source: 'constructor', campaign: 'x', visitors: 1 }],
+      },
+    });
+    vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
+    render(<MetricsPage />);
+    goTo('유입');
+    expect(await within(await screen.findByLabelText('유입원별')).findByText('__proto__')).toBeInTheDocument();
+    expect(within(screen.getByLabelText('캠페인별')).getByText('constructor')).toBeInTheDocument();
+  });
+
+  it('treats an explicit null inflow like a missing one', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue({ ...sample, inflow: null });
+    vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
+    render(<MetricsPage />);
+    goTo('유입');
+    expect(await screen.findByText('서버가 유입 기록을 보내지 않았습니다')).toBeInTheDocument();
+  });
+
+  it('says nothing was recorded when the period has no inflow', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue({ ...sample, inflow: { sources: [], campaigns: [] } });
+    vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
+    render(<MetricsPage />);
+    goTo('유입');
+    expect(await screen.findByText('이 기간에 기록된 유입이 없습니다')).toBeInTheDocument();
+    expect(screen.getByText('캠페인 꼬리표가 붙은 방문이 없습니다')).toBeInTheDocument();
+  });
+
+  // 유입 기록이 생기기 전의 백엔드 응답에는 inflow 가 없다, 이때도 화면이 깨지지 않아야 한다
+  it('explains that the backend sends no inflow data instead of breaking', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
+    render(<MetricsPage />);
+    goTo('유입');
+    expect(await screen.findByText('서버가 유입 기록을 보내지 않았습니다')).toBeInTheDocument();
+  });
+});
+
+// 운영 지표 샘플, 오늘 Groq 는 한도의 절반을 썼고 Gemini 는 한도를 적지 않았으며 Gemini 서킷이 열려 있다
+const sampleOps: Ops = {
+  overview: {
+    visitorsToday: 12, visitorsYesterday: 8, completersToday: 5, completersYesterday: 5,
+    aiCallsToday: 40, aiCallsYesterday: 10, blockedToday: 3, blockedYesterday: 0,
+    clientErrorsToday: 0, clientErrorsYesterday: 2, inflowYesterday: [],
+  },
+  ai: {
+    providers: [
+      { provider: 'groq', callsToday: 500, dailyLimit: 1000, usedPercent: 50 },
+      { provider: 'gemini', callsToday: 30, dailyLimit: null, usedPercent: null },
+    ],
+    today: [
+      { provider: 'groq', purpose: 'constraints', outcome: 'ok', calls: 20, units: 3400 },
+      { provider: 'gemini', purpose: 'tags', outcome: 'rate_limited', calls: 2, units: 0 },
+      { provider: 'cache', purpose: 'constraints', outcome: 'hit', calls: 9, units: 0 },
+    ],
+    week: [{ provider: 'gemini-embed', purpose: 'backfill', outcome: 'ok', calls: 7, units: 700 }],
+    circuits: [{ name: 'groqApi', state: 'CLOSED' }, { name: 'geminiApi', state: 'OPEN' }],
+  },
+  rejects: { routes: [], topIps: [] },
+  clientErrors: { recent: 0, rows: [] },
+};
+const statusWithOps: Status = { ...sampleStatus, ops: sampleOps };
+
+describe('MetricsPage AI usage chapter', () => {
+  it('shows calls per provider against the daily limit and hides the range selector', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue(statusWithOps);
+    render(<MetricsPage />);
+    goTo('AI');
+    const providers = await screen.findByLabelText('제공자별 오늘');
+    const groq = within(providers).getByText('Groq').closest('tr')!;
+    for (const value of ['500', '1,000', '50%']) expect(within(groq).getByText(value)).toBeInTheDocument();
+    // 한도를 서버에 적지 않으면 사용률을 판정하지 않는다
+    const gemini = within(providers).getByText('Gemini').closest('tr')!;
+    expect(within(gemini).getByText('설정 안 함')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: '기간' })).not.toBeInTheDocument();
+    expect(window.location.hash).toBe('#ai');
+  });
+
+  it('names purposes and outcomes in Korean for today and the last 7 days, cache hits included', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue(statusWithOps);
+    render(<MetricsPage />);
+    goTo('AI');
+    const today = await screen.findByLabelText('오늘 호출');
+    const chat = within(today).getByText('3,400').closest('tr')!;
+    expect(within(chat).getByText('조건 파싱')).toBeInTheDocument();
+    expect(within(chat).getByText('성공')).toBeInTheDocument();
+    expect(within(within(today).getByText('태그 추출').closest('tr')!).getByText('한도 초과(429)')).toBeInTheDocument();
+    expect(within(within(today).getByText('캐시').closest('tr')!).getByText('적중')).toBeInTheDocument();
+    const week = screen.getByLabelText('최근 7일 호출');
+    const backfill = within(week).getByText('임베딩 백필').closest('tr')!;
+    expect(within(backfill).getByText('Gemini 임베딩')).toBeInTheDocument();
+  });
+
+  it('shows an open circuit as blocked and lists AI warnings with a red dot on the menu', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue({
+      ...statusWithOps,
+      collection: { ...statusWithOps.collection, warnings: [{ code: 'AI_SPIKE', batchType: 'ai' }] },
+    });
+    render(<MetricsPage />);
+    await waitFor(() => expect(within(chapterButton('AI')).getByText('경고 있음')).toBeInTheDocument());
+    goTo('AI');
+    const circuits = await screen.findByLabelText('서킷 상태');
+    expect(within(within(circuits).getByText('Gemini').closest('div')!).getByText('차단')).toBeInTheDocument();
+    expect(within(within(circuits).getByText('Groq').closest('div')!).getByText('정상')).toBeInTheDocument();
+    expect(within(screen.getByLabelText('AI 경고')).getByText('AI 호출이 평소의 5배 넘게 늘어남')).toBeInTheDocument();
+  });
+
+  it('opens the AI chapter from the overview warning card when the first warning is about AI', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue({
+      ...statusWithOps,
+      collection: { ...statusWithOps.collection, warnings: [{ code: 'AI_QUOTA_NEAR', batchType: 'groq' }] },
+    });
+    render(<MetricsPage />);
+    const card = await screen.findByTestId('card-warnings');
+    await waitFor(() => expect(card).toHaveTextContent('1'));
+    fireEvent.click(card);
+    expect(await screen.findByLabelText('제공자별 오늘')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#ai');
+  });
+
+  it('explains that the backend sends no operations figures instead of breaking', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
+    render(<MetricsPage />);
+    goTo('AI');
+    expect(await screen.findByText('서버가 운영 지표를 보내지 않았습니다')).toBeInTheDocument();
+  });
+});
+
+const LONG_MESSAGE = "TypeError: Cannot read properties of undefined (reading 'appid') at GameCard extra extra extra";
+// 거부 요청과 브라우저 오류가 있는 운영 지표다
+const statusWithAbuse: Status = {
+  ...sampleStatus,
+  ops: {
+    ...sampleOps,
+    rejects: {
+      routes: [
+        { route: '/api/recommend/match', status: 429, today: 12, week: 40 },
+        { route: '/api/taste/questions', status: 403, today: 1, week: 9 },
+      ],
+      topIps: [{ ipHash: 'a1b2c3d4', count: 15 }],
+    },
+    clientErrors: {
+      recent: 3,
+      rows: [
+        { kind: 'JS', page: '/ko/steam/match', message: LONG_MESSAGE, count: 5, lastHour: '2026-11-20T03:00:00Z' },
+        { kind: 'CSP', page: '/en', message: 'connect-src https://evil.example', count: 1, lastHour: '2026-11-19T15:00:00Z' },
+      ],
+    },
+  },
+};
+
+describe('MetricsPage abuse chapter', () => {
+  it('lists rejected requests per route with what each status means and hides the range selector', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue(statusWithAbuse);
+    render(<MetricsPage />);
+    goTo('남용');
+    const routes = await screen.findByLabelText('경로별 거부 요청');
+    const match = within(routes).getByText('/api/recommend/match').closest('tr')!;
+    for (const value of ['429 요청 제한', '12', '40']) expect(within(match).getByText(value)).toBeInTheDocument();
+    expect(within(within(routes).getByText('/api/taste/questions').closest('tr')!).getByText('403 거부')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: '기간' })).not.toBeInTheDocument();
+    expect(window.location.hash).toBe('#abuse');
+  });
+
+  // 백엔드의 IP 집계는 오늘(한국 날짜) 하루치이고 403 과 429 만 센다, 옆의 7일 표와 헷갈리지 않게 제목과 안내에 밝힌다
+  it('lists the most blocked IP hashes and says they count only today and only 403 and 429', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue(statusWithAbuse);
+    render(<MetricsPage />);
+    goTo('남용');
+    const ips = await screen.findByLabelText('오늘 많이 차단된 IP');
+    expect(within(within(ips).getByText('a1b2c3d4').closest('tr')!).getByText('15')).toBeInTheDocument();
+    expect(within(ips).getByText(/오늘 하루\(한국 날짜\) 403 과 429 만 셉니다/)).toBeInTheDocument();
+    expect(within(screen.getByLabelText('경로별 거부 요청')).getByText(/오늘은 한국 날짜 기준/)).toBeInTheDocument();
+  });
+
+  it('shows the abuse warning with a red dot and opens this chapter from the overview card', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue({
+      ...statusWithAbuse,
+      collection: { ...statusWithAbuse.collection, warnings: [{ code: 'ABUSE_SPIKE', batchType: 'requests' }] },
+    });
+    render(<MetricsPage />);
+    await waitFor(() => expect(within(chapterButton('남용')).getByText('경고 있음')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('card-warnings'));
+    const warnings = await screen.findByLabelText('남용 경고');
+    expect(within(warnings).getByText('차단 요청(403, 429)이 평소의 5배 넘게 늘어남')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#abuse');
+  });
+
+  it('says nothing was rejected when there are no rows', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue(statusWithOps);
+    render(<MetricsPage />);
+    goTo('남용');
+    expect(await screen.findByText('7일 동안 거부한 요청이 없습니다')).toBeInTheDocument();
+  });
+});
+
+describe('MetricsPage browser errors', () => {
+  it('shows recent browser errors on the server chapter with the kind, page, short message and last hour in KST', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue(statusWithAbuse);
+    render(<MetricsPage />);
+    goTo('서버');
+    const errors = await screen.findByLabelText('브라우저 오류');
+    // recent 는 지금 시간 칸과 바로 앞 칸의 합이라 1~2시간 범위다
+    expect(within(errors).getByText('최근 2시간 이내 3회')).toBeInTheDocument();
+    // lastHour 는 시간 칸의 시작 시각이라 정확한 시각이 아니다
+    expect(within(errors).getByRole('columnheader', { name: '마지막 시간대' })).toBeInTheDocument();
+    const js = within(errors).getByText('/ko/steam/match').closest('tr')!;
+    expect(within(js).getByText('스크립트')).toBeInTheDocument();
+    expect(within(js).getByText('5')).toBeInTheDocument();
+    // 03:00 UTC 는 한국 시간 12:00 이다
+    expect(within(js).getByText('11-20 12:00')).toBeInTheDocument();
+    const message = within(js).getByTitle(LONG_MESSAGE);
+    expect(message.textContent!.length).toBeLessThan(LONG_MESSAGE.length);
+    expect(within(within(errors).getByText('/en').closest('tr')!).getByText('CSP 위반')).toBeInTheDocument();
+  });
+
+  it('shows the browser error warning on the server chapter and marks its menu', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue({
+      ...statusWithAbuse,
+      collection: { ...statusWithAbuse.collection, warnings: [{ code: 'FRONTEND_ERRORS', batchType: 'frontend' }] },
+    });
+    render(<MetricsPage />);
+    // 5xx 가 없어도 브라우저 오류 경고가 있으면 서버, 오류 메뉴에 점을 찍는다
+    await waitFor(() => expect(within(chapterButton('서버')).getByText('경고 있음')).toBeInTheDocument());
+    goTo('서버');
+    const warnings = await screen.findByLabelText('브라우저 오류 경고');
+    expect(within(warnings).getByText('브라우저 오류가 평소의 5배 넘게 늘어남')).toBeInTheDocument();
+  });
+
+  // 화면 읽기 프로그램은 점의 숨은 문구만 듣기 때문에, 5xx 와 경고가 함께 있으면 둘 다 알린다
+  it('announces both the 5xx errors and the browser error warning on the server menu', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue({
+      ...statusWithAbuse,
+      errors: statusWithIssues.errors,
+      collection: { ...statusWithAbuse.collection, warnings: [{ code: 'FRONTEND_ERRORS', batchType: 'frontend' }] },
+    });
+    render(<MetricsPage />);
+    await waitFor(() => expect(within(chapterButton('서버')).getByText('5xx 오류와 경고 있음')).toBeInTheDocument());
+  });
+
+  it('opens the server chapter from the overview card when the first warning is about browser errors', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue({
+      ...statusWithAbuse,
+      collection: { ...statusWithAbuse.collection, warnings: [{ code: 'FRONTEND_ERRORS', batchType: 'frontend' }] },
+    });
+    render(<MetricsPage />);
+    const card = await screen.findByTestId('card-warnings');
+    await waitFor(() => expect(card).toHaveTextContent('1'));
+    fireEvent.click(card);
+    expect(await screen.findByLabelText('브라우저 오류 경고')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#server');
+  });
+
+  it('says there were no browser errors in the last 7 days', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue(statusWithOps);
+    render(<MetricsPage />);
+    goTo('서버');
+    expect(await screen.findByText('7일 동안 브라우저 오류가 없습니다')).toBeInTheDocument();
+  });
+});
+
+// sampleOps 의 오늘과 어제: 방문 12/8, 완료 5/5, AI 40/10, 차단 3/0, 브라우저 오류 0/2
+describe('MetricsPage today cards', () => {
+  it('shows today against yesterday and warns only when blocked requests or browser errors grew', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue(statusWithOps);
+    render(<MetricsPage />);
+    const visitors = await screen.findByTestId('today-visitors');
+    expect(visitors).toHaveTextContent('12');
+    expect(visitors).toHaveTextContent('어제 8 (+4)');
+    expect(screen.getByTestId('today-completers')).toHaveTextContent('어제 5 (같음)');
+    expect(screen.getByTestId('today-ai')).toHaveTextContent('어제 10 (+30)');
+    // AI 호출의 급증은 백엔드 경고(AI_SPIKE)가 판정하므로 이 칸은 색을 바꾸지 않는다
+    expect(screen.getByTestId('today-ai')).toHaveAttribute('data-tone', 'neutral');
+    expect(screen.getByTestId('today-blocked')).toHaveAttribute('data-tone', 'warn');
+    const clientErrors = screen.getByTestId('today-client-errors');
+    expect(clientErrors).toHaveTextContent('어제 2 (-2)');
+    expect(clientErrors).toHaveAttribute('data-tone', 'neutral');
+  });
+
+  it('opens the chapter behind each today card', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue(statusWithOps);
+    render(<MetricsPage />);
+    const cases: [string, string, string][] = [
+      ['today-completers', '#visits', '취향 테스트 퍼널'],
+      ['today-ai', '#ai', '제공자별 오늘'],
+      ['today-blocked', '#abuse', '경로별 거부 요청'],
+      ['today-client-errors', '#server', '브라우저 오류'],
+      ['today-visitors', '#visits', '취향 테스트 퍼널'],
+    ];
+    for (const [testId, hash, label] of cases) {
+      goTo('개요');
+      fireEvent.click(await screen.findByTestId(testId));
+      expect(await screen.findByLabelText(label)).toBeInTheDocument();
+      expect(window.location.hash).toBe(hash);
+    }
+  });
+
+  // 운영 지표 칸이 아예 없는 응답과 null 로 온 응답을 둘 다 본다
+  it('leaves out the today cards when the backend sends no operations figures', async () => {
+    for (const status of [sampleStatus, { ...sampleStatus, ops: null }]) {
+      localStorage.setItem(TOKEN_KEY, 'secret');
+      vi.mocked(fetchDashboard).mockResolvedValue(sample);
+      vi.mocked(fetchStatus).mockResolvedValue(status);
+      render(<MetricsPage />);
+      await waitFor(() => expect(screen.getByTestId('card-warnings')).toHaveAttribute('data-tone', 'good'));
+      expect(screen.queryByTestId('today-visitors')).not.toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  // 백엔드는 수집 경고 뒤에 운영 경고를 붙여 보내므로, 섞여 있으면 첫 경고인 수집 쪽으로 간다
+  it('counts mixed warnings, names the rest and opens the chapter of the first one', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue({
+      ...statusWithOps,
+      collection: {
+        ...statusWithIssues.collection,
+        warnings: [...statusWithIssues.collection.warnings, { code: 'AI_SPIKE', batchType: 'ai' }],
+      },
+    });
+    render(<MetricsPage />);
+    const card = await screen.findByTestId('card-warnings');
+    await waitFor(() => expect(card).toHaveTextContent('3'));
+    expect(card).toHaveTextContent('임베딩 주기 초과 외 2건');
+    fireEvent.click(card);
+    expect(await screen.findByLabelText('배치 작업')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#collection');
+  });
+});
+
+// 이벤트의 ref 는 백엔드가 길이(32자)만 검사하므로 방문자가 아무 글자나 보낼 수 있다
+// 기능 선택 분포와 최근 이벤트 표가 ref 를 이름표로 바꾸므로, 상속 속성 이름이 와도 화면이 깨지면 안 된다
+describe('MetricsPage with event refs named after inherited object properties', () => {
+  it('renders a feature selection ref like __proto__ as plain text in the results chapter', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue({
+      ...sample,
+      distribution: { ...sample.distribution, features: [{ code: '__proto__', count: 2 }, { code: 'constructor', count: 1 }] },
+    });
+    vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
+    render(<MetricsPage />);
+    goTo('결과');
+    const features = await screen.findByLabelText('기능 선택');
+    expect(within(features).getByText('__proto__')).toBeInTheDocument();
+    expect(within(features).getByText('constructor')).toBeInTheDocument();
+  });
+
+  it('renders a feature selection ref like __proto__ as plain text in the recent events table', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue({
+      ...sampleStatus,
+      recentEvents: [
+        { at: '2026-11-08T05:47:22Z', type: 'FEATURE_SELECT', ref: '__proto__', channel: null, ledgerCode: null, crimeCode: null, genreCode: null },
+      ],
+    });
+    render(<MetricsPage />);
+    goTo('서버');
+    const events = await screen.findByLabelText('최근 이벤트');
+    expect(within(events).getByText('__proto__')).toBeInTheDocument();
   });
 });

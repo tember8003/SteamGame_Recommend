@@ -1,6 +1,7 @@
 import type { ChapterId } from './chapters';
-import { errorTotals, formatKst, num, shortRevision } from './format';
-import type { Dashboard, Status } from './types';
+import { errorTotals, formatKst, num, shortRevision, truncate, versusYesterday, warningKind, warningText } from './format';
+import type { WarningKind } from './format';
+import type { CollectionWarning, Dashboard, Ops, Status } from './types';
 import styles from './dashboard.module.css';
 
 type Tone = 'bad' | 'warn' | 'good' | 'neutral';
@@ -24,11 +25,52 @@ function pendingSub(loading: boolean, error: string | null) {
   return '-';
 }
 
-// 경고 수 카드의 색과 아랫줄, 아직 숫자가 없으면 회색으로 두고 불러오는 상태를 보인다
-function warningsCard(warnings: number | null, pending: string): { tone: Tone; sub: string } {
-  if (warnings === null) return { tone: 'neutral', sub: pending };
-  if (warnings > 0) return { tone: 'bad', sub: '수집 영역에서 확인' };
-  return { tone: 'good', sub: '경고 없음' };
+// 경고 카드의 아랫줄이 넘치지 않을 만큼만 첫 경고 문구를 보여 준다
+const WARNING_SUB_MAX = 24;
+
+// 경고 종류마다 그 경고를 설명하는 영역이다
+// 브라우저 오류는 서버, 오류 영역에서 서버 오류와 나란히 본다
+const WARNING_CHAPTER: Record<WarningKind, ChapterId> = {
+  collection: 'collection', ai: 'ai', abuse: 'abuse', frontend: 'server',
+};
+
+// 경고 카드의 색, 아랫줄, 누르면 갈 영역을 정한다, 아직 숫자가 없으면 회색으로 두고 불러오는 상태를 보인다
+// 경고가 있으면 첫 경고 문구와 나머지 건수를 보여 주고, 누르면 첫 경고를 설명하는 영역으로 간다
+function warningsCard(warnings: CollectionWarning[] | null, pending: string): { tone: Tone; sub: string; target: ChapterId } {
+  if (warnings === null) return { tone: 'neutral', sub: pending, target: 'collection' };
+  if (warnings.length === 0) return { tone: 'good', sub: '경고 없음', target: 'collection' };
+  const first = warnings[0];
+  const rest = warnings.length > 1 ? ` 외 ${num(warnings.length - 1)}건` : '';
+  return { tone: 'bad', sub: `${truncate(warningText(first), WARNING_SUB_MAX)}${rest}`, target: WARNING_CHAPTER[warningKind(first.code)] };
+}
+
+// 차단 요청과 브라우저 오류는 어제보다 늘었을 때만 주의 색으로 칠한다
+// 급증 판정(평소의 5배)은 백엔드 경고가 맡으므로, 여기서는 늘었다는 사실만 알린다
+const grewTone = (today: number, yesterday: number): Tone => (today > yesterday ? 'warn' : 'neutral');
+
+// 개요의 오늘 카드, 운영 지표(ops.overview)의 오늘과 어제(한국 날짜)를 나란히 보여 준다
+// 운영 지표가 없는 백엔드 응답이면 그리지 않는다, 기간을 따르는 아래 요약과 달리 기간 버튼에 반응하지 않는다
+export function TodayCards({ ops, onSelect }: { ops: Ops | null | undefined; onSelect: (id: ChapterId) => void }) {
+  if (!ops) return null;
+  const o = ops.overview;
+  return (
+    <>
+      <section className={`${styles.statCards} ${styles.todayCards}`} aria-label="오늘">
+        <StatCard testId="today-visitors" tone="neutral" label="오늘 방문(명)" value={num(o.visitorsToday)}
+          sub={versusYesterday(o.visitorsToday, o.visitorsYesterday)} onClick={() => onSelect('visits')} />
+        <StatCard testId="today-completers" tone="neutral" label="오늘 완료(명)" value={num(o.completersToday)}
+          sub={versusYesterday(o.completersToday, o.completersYesterday)} onClick={() => onSelect('visits')} />
+        <StatCard testId="today-ai" tone="neutral" label="오늘 AI 호출" value={num(o.aiCallsToday)}
+          sub={versusYesterday(o.aiCallsToday, o.aiCallsYesterday)} onClick={() => onSelect('ai')} />
+        <StatCard testId="today-blocked" tone={grewTone(o.blockedToday, o.blockedYesterday)} label="오늘 차단 요청"
+          value={num(o.blockedToday)} sub={versusYesterday(o.blockedToday, o.blockedYesterday)} onClick={() => onSelect('abuse')} />
+        <StatCard testId="today-client-errors" tone={grewTone(o.clientErrorsToday, o.clientErrorsYesterday)} label="오늘 브라우저 오류"
+          value={num(o.clientErrorsToday)} sub={versusYesterday(o.clientErrorsToday, o.clientErrorsYesterday)}
+          onClick={() => onSelect('server')} />
+      </section>
+      <p className={styles.note}>오늘과 어제는 한국 날짜 기준입니다. 차단 요청은 403 과 429 를 더한 수입니다</p>
+    </>
+  );
 }
 
 // 개요 맨 위의 상태 카드, 누르면 자세한 내용이 있는 영역으로 간다
@@ -40,7 +82,8 @@ export default function OverviewCards({
   onSelect: (id: ChapterId) => void;
 }) {
   const statusPending = pendingSub(statusLoading, statusError);
-  const warnings = status?.collection.warnings.length ?? null;
+  // 운영 경고까지 모두 센다, 백엔드가 수집 경고와 같은 목록에 담아 보낸다
+  const warnings = status?.collection.warnings ?? null;
   const warningsView = warningsCard(warnings, statusPending);
   const errors = status ? errorTotals(status.errors.counts) : null;
   // 요약의 방문자 칸과 같은 값을 쓴다, 첫 단계(방문) 사람 수임
@@ -49,11 +92,11 @@ export default function OverviewCards({
   return (
     <section className={styles.statCards} aria-label="상태 카드">
       <StatCard
-        testId="card-warnings" label="수집 경고"
+        testId="card-warnings" label="경고"
         tone={warningsView.tone}
-        value={warnings === null ? '-' : num(warnings)}
+        value={warnings === null ? '-' : num(warnings.length)}
         sub={warningsView.sub}
-        onClick={() => onSelect('collection')}
+        onClick={() => onSelect(warningsView.target)}
       />
       <StatCard
         testId="card-errors" label="최근 오류"

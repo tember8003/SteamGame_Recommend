@@ -374,7 +374,7 @@
   color: var(--ink-secondary);
 }
 
-/* 운영 상태 영역의 제목 줄, 수집과 서버 영역 맨 위에 새로고침 버튼과 함께 둔다 */
+/* 운영 상태 영역의 제목 줄, AI 사용량, 남용 보안, 수집, 서버 영역 맨 위에 새로고침 버튼과 함께 둔다 */
 .statusHeader {
   display: flex;
   align-items: center;
@@ -621,10 +621,21 @@
   overflow-wrap: anywhere;
 }
 
+/* 개요의 오늘 카드, 상태 카드와 같은 모양으로 다섯 칸을 한 줄에 둔다 */
+.statCards.todayCards {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin-bottom: 8px;
+}
+
 /* 왼쪽 메뉴가 180px 을 차지해 내용 칸이 좁아지므로 두 칸 배치는 1000px 아래에서 한 칸으로 접는다, 접지 않으면 공유 표가 카드 밖으로 넘침 */
 @media (max-width: 1000px) {
   .content .two {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 다섯 칸은 좁은 내용 칸에서 숫자가 잘리므로 세 칸으로 접는다 */
+  .statCards.todayCards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -673,7 +684,8 @@
     box-shadow: inset 0 -3px 0 var(--accent);
   }
 
-  .statCards {
+  .statCards,
+  .statCards.todayCards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }

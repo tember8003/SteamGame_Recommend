@@ -1,5 +1,5 @@
 import styles from './dashboard.module.css';
-import { FLAG_LABEL, formatKst, formatKstShort, jobLabel, jobState, num, truncate, warningText } from './format';
+import { flagLabel, formatKst, formatKstShort, jobLabel, jobState, num, truncate, warningsOfKind, warningText } from './format';
 import type { JobState } from './format';
 import type { Collection, CollectionJob } from './types';
 
@@ -31,7 +31,9 @@ function successCell(j: CollectionJob) {
 
 // 작업이 남긴 기록과 실제 DB 상태를 함께 보여 주는 수집 영역이다, 작업의 자기 보고만으로는 저장이 멈춘 것을 놓친 적이 있음
 export default function CollectionPanel({ collection }: { collection: Collection }) {
-  const { jobs, data, flags, warnings } = collection;
+  const { jobs, data, flags } = collection;
+  // 운영 경고(AI, 차단 요청, 브라우저 오류)도 같은 목록으로 오지만 수집과 무관하므로 각자의 영역에서 보여 준다
+  const warnings = warningsOfKind(collection.warnings, 'collection');
   return (
     <section aria-label="수집">
       <section className={styles.card} aria-label="수집 경고">
@@ -89,7 +91,7 @@ export default function CollectionPanel({ collection }: { collection: Collection
           <h3>기능 설정</h3>
           <dl className={styles.statusList}>
             {flags.map(f => (
-              <div key={f.name}><dt>{FLAG_LABEL[f.name] ?? f.name}</dt><dd>{f.enabled ? '켜짐' : '꺼짐'}</dd></div>
+              <div key={f.name}><dt>{flagLabel(f.name)}</dt><dd>{f.enabled ? '켜짐' : '꺼짐'}</dd></div>
             ))}
           </dl>
         </div>
