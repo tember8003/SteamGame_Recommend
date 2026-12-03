@@ -38,6 +38,15 @@ export default function MetricsPage() {
   const [token, setToken] = useState<string | null>(null);
   const [range, setRange] = useState<Range>("7d");
   const [needToken, setNeedToken] = useState(false);
+  // 서버가 토큰을 받아들였는지 아직 모르는 동안이다, 이때는 대시보드 틀을 그리지 않는다
+  // 예전에는 토큰을 넣자마자 틀을 그렸다가 401 을 받고 돌아가서, 틀린 토큰으로도 잠깐 들어가진 것처럼 보였다
+  // 첫 렌더는 저장된 토큰이 있는지 모르므로 확인 중으로 시작한다
+  const [checking, setChecking] = useState(true);
+  // 확인 중에 401 이 아닌 실패(요청 제한, 네트워크)로 끝난 요청 수다
+  // 이런 실패는 토큰이 맞다는 증거가 아니므로, 두 요청이 모두 이렇게 끝났을 때만 확인을 끝내고 오류를 보여 준다
+  const checkFailuresRef = useRef(0);
+  // 401 뒤에 입력칸으로 초점을 돌리려고 둔다, 확인 중에 입력칸을 잠그면 초점이 페이지 처음으로 떨어지기 때문이다
+  const tokenInputRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tokenInput, setTokenInput] = useState("");
@@ -67,6 +76,7 @@ export default function MetricsPage() {
     setData(null);
     setStatus(null);
     setStatusError(null);
+    setChecking(false);
     setNeedToken(true);
     setError(message);
   }, []);
@@ -80,6 +90,7 @@ export default function MetricsPage() {
       setData(res);
       shownRangeRef.current = r;
       setNeedToken(false);
+      setChecking(false);
       setError(null);
       setLoadedAt(new Date());
     } catch (e) {
@@ -87,6 +98,8 @@ export default function MetricsPage() {
       if (e instanceof DashboardAuthError) {
         goToTokenScreen("토큰이 올바르지 않습니다");
       } else {
+        // 서버에 닿지 못한 것은 토큰이 틀렸다는 뜻이 아니다, 다만 반대쪽이 401 일 수 있으니 그 결과도 기다린다
+        if (++checkFailuresRef.current >= 2) setChecking(false);
         setError("지표를 불러오지 못했습니다");
         setRange(shownRangeRef.current); // 화면 숫자는 이전 기간 그대로이니 버튼도 그 기간으로 되돌린다
       }
@@ -104,12 +117,15 @@ export default function MetricsPage() {
       if (id !== statusRequestIdRef.current) return;
       setStatus(res);
       setStatusError(null);
+      // 두 요청은 같은 토큰을 쓰므로 어느 쪽이든 성공하면 토큰이 맞은 것이다
+      setChecking(false);
     } catch (e) {
       if (id !== statusRequestIdRef.current) return;
       if (e instanceof DashboardAuthError) {
         goToTokenScreen("토큰이 올바르지 않습니다");
       } else {
-        // 대시보드는 그대로 두고 운영 상태 영역에만 오류를 보인다
+        // 대시보드는 그대로 두고 운영 상태 영역에만 오류를 보인다, 확인 중이면 반대쪽 결과를 기다린다
+        if (++checkFailuresRef.current >= 2) setChecking(false);
         setStatusError("운영 상태를 불러오지 못했습니다");
       }
     } finally {
@@ -126,14 +142,21 @@ export default function MetricsPage() {
         // 토큰이 없으면 한 틱 미뤄 동기 setState 를 피한다
         await Promise.resolve();
         setNeedToken(true);
+        setChecking(false);
         setLoading(false);
         setStatusLoading(false);
         return;
       }
       setToken(saved);
+      checkFailuresRef.current = 0;
       await Promise.all([load(saved, "7d"), loadStatus(saved)]);
     })();
   }, [load, loadStatus]);
+
+  // 토큰 화면이 입력을 받을 수 있게 되면 입력칸에 초점을 둔다, 401 뒤에 바로 다시 입력할 수 있게 하려는 것이다
+  useEffect(() => {
+    if (needToken && !checking) tokenInputRef.current?.focus();
+  }, [needToken, checking]);
 
   function submitToken(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -142,6 +165,10 @@ export default function MetricsPage() {
     try { localStorage.setItem(TOKEN_KEY, t); } catch {}
     setToken(t);
     setNeedToken(false);
+    setChecking(true);
+    checkFailuresRef.current = 0;
+    // 이전 토큰의 오류 문구를 지운다, 남겨 두면 운영 상태가 먼저 성공해 대시보드가 열릴 때 "토큰이 올바르지 않습니다"가 보인다
+    setError(null);
     setLoading(true);
     load(t, range);
     loadStatus(t);
@@ -189,19 +216,27 @@ export default function MetricsPage() {
     setData(null);
     setStatus(null);
     setStatusError(null);
+    setChecking(false);
     setNeedToken(true);
   }
 
-  if (needToken) {
+  // 토큰이 없거나, 있어도 서버가 아직 받아들이지 않은 동안은 토큰 화면에 머문다
+  // 확인 중에는 같은 토큰을 다시 보내지 않게 입력칸과 버튼을 잠근다
+  if (needToken || checking) {
     return (
       <main className={styles.page}>
         <h1 className={styles.title}>Playalike 관리자</h1>
         <form className={styles.tokenForm} onSubmit={submitToken}>
           <label htmlFor="metrics-token">접근 토큰</label>
-          <input id="metrics-token" type="password" value={tokenInput} onChange={e => setTokenInput(e.target.value)} />
-          <button type="submit">열기</button>
+          <input id="metrics-token" ref={tokenInputRef} type="password" value={tokenInput} disabled={checking}
+            onChange={e => setTokenInput(e.target.value)} />
+          <button type="submit" disabled={checking}>열기</button>
         </form>
-        {error ? <p role="alert" className={styles.error}>{error}</p> : null}
+        {/* 확인할 토큰이 아직 없으면(서버 렌더와 저장된 토큰을 읽기 전) 토큰을 확인한다고 쓰지 않는다 */}
+        {checking ? <p role="status" className={styles.meta}>{token ? "토큰을 확인하는 중입니다" : "불러오는 중입니다"}</p> : null}
+        {/* 서버가 응답하지 않으면 확인이 끝나지 않으므로, 그만두고 다른 토큰을 넣을 수 있게 한다 */}
+        {checking && token ? <button type="button" className={styles.ghost} onClick={forgetToken}>취소</button> : null}
+        {!checking && error ? <p role="alert" className={styles.error}>{error}</p> : null}
       </main>
     );
   }

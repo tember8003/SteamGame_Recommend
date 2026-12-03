@@ -89,9 +89,11 @@ export const versusYesterday = (today: number, yesterday: number) => {
   return `어제 ${num(yesterday)} (${diff > 0 ? '+' : '-'}${num(Math.abs(diff))})`;
 };
 
-// 거부 요청 상태 코드에 뜻을 붙인다, 백엔드가 기록하는 상태는 400, 403, 413, 429 다
-// 403 은 CORS 와 방화벽 거부, 429 는 요청 횟수 제한이다
-const REJECT_STATUS_LABEL: Record<number, string> = { 400: '잘못된 요청', 403: '거부', 413: '본문 초과', 429: '요청 제한' };
+// 거부 요청 상태 코드에 뜻을 붙인다, 백엔드 RejectStatsFilter 가 기록하는 상태는 400, 401, 403, 413, 429 다
+// 401 은 관리자 토큰이 틀린 요청, 403 은 CORS 와 방화벽 거부, 429 는 요청 횟수 제한이다
+const REJECT_STATUS_LABEL: Record<number, string> = {
+  400: '잘못된 요청', 401: '인증 실패', 403: '거부', 413: '본문 초과', 429: '요청 제한',
+};
 export const rejectStatusLabel = (status: number) =>
   REJECT_STATUS_LABEL[status] ? `${status} ${REJECT_STATUS_LABEL[status]}` : String(status);
 
