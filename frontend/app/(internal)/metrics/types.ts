@@ -6,6 +6,10 @@ export interface CodeCount { code: string; count: number }
 export interface ContextMetric { context: string; impressions: number; up: number; down: number; click: number; upRate: number }
 export interface TopGame { appid: number; name: string | null; impressions: number }
 export interface ShareStat { linkClicks: number; imageClicks: number; inflows: number; inflowPerClick: number | null }
+// 유입원별 방문, 기능 선택, 완료는 모두 사람 수다, 사람은 기간 안의 첫 방문 유입원으로 센다
+export interface InflowSource { source: string; visitors: number; selected: number; completed: number }
+export interface InflowCampaign { source: string; campaign: string; visitors: number }
+export interface Inflow { sources: InflowSource[]; campaigns: InflowCampaign[] }
 export interface Dashboard {
   range: Range; from: string; to: string; timezone: string;
   funnels: { taste: Step[]; library: Step[] };
@@ -16,6 +20,8 @@ export interface Dashboard {
   };
   recommendations: { totalImpressions: number; contexts: ContextMetric[]; topGames: TopGame[] };
   shares: { taste: ShareStat; library: ShareStat };
+  // 유입 영역이 생기기 전의 백엔드는 이 칸을 보내지 않거나 null 로 보낸다
+  inflow?: Inflow | null;
 }
 
 // 관리자 운영 상태 응답 타입, 백엔드 MetricsStatusDTO 와 같은 모양이다, 기간과 무관한 지금 상태다
@@ -47,9 +53,34 @@ export interface CollectionWarning { code: string; batchType: string | null }
 export interface Collection {
   jobs: CollectionJob[]; data: CollectionData; flags: CollectionFlag[]; warnings: CollectionWarning[];
 }
+// 운영 지표, 백엔드 MetricsStatusDTO.Ops 와 같은 모양이다
+// 방문과 완료는 사람 수, blocked 는 403 과 429 를 더한 수다, 오늘과 어제는 한국 날짜 기준이다
+export interface OpsSourceCount { source: string; visitors: number }
+export interface OpsOverview {
+  visitorsToday: number; visitorsYesterday: number; completersToday: number; completersYesterday: number;
+  aiCallsToday: number; aiCallsYesterday: number; blockedToday: number; blockedYesterday: number;
+  clientErrorsToday: number; clientErrorsYesterday: number; inflowYesterday: OpsSourceCount[];
+}
+// callsToday 는 태평양 날짜 기준이다, 한도를 서버에 적지 않으면 dailyLimit 과 usedPercent 가 null 이다
+export interface AiProvider { provider: string; callsToday: number; dailyLimit: number | null; usedPercent: number | null }
+// units 는 채팅이면 토큰 수, 임베딩이면 보낸 글 수다
+export interface AiRow { provider: string; purpose: string; outcome: string; calls: number; units: number }
+export interface AiCircuit { name: string; state: string }
+export interface OpsAi { providers: AiProvider[]; today: AiRow[]; week: AiRow[]; circuits: AiCircuit[] }
+export interface RejectRow { route: string; status: number; today: number; week: number }
+// ipHash 는 날마다 바뀌는 소금을 친 해시의 앞부분이다, IP 원문은 백엔드 어디에도 남지 않는다
+export interface IpCount { ipHash: string; count: number }
+export interface OpsRejects { routes: RejectRow[]; topIps: IpCount[] }
+// recent 는 지금 칸과 바로 앞 칸(최대 2시간)의 합이고, rows 는 7일 동안 많이 난 순이다
+export interface ClientErrorRow { kind: string; page: string; message: string; count: number; lastHour: string }
+export interface OpsClientErrors { recent: number; rows: ClientErrorRow[] }
+export interface Ops { overview: OpsOverview; ai: OpsAi; rejects: OpsRejects; clientErrors: OpsClientErrors }
+
 export interface Status {
   server: StatusServer;
   recentEvents: StatusEvent[];
   errors: StatusErrors;
   collection: Collection;
+  // 운영 지표 서비스 없이 만든 백엔드 응답에서는 null 이다
+  ops?: Ops | null;
 }

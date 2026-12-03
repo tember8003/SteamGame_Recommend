@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { errorTotals, formatKst, formatKstShort, jobLabel, jobState, libraryGenreLabel, truncate, warningText } from './format';
+import {
+  aiOutcomeLabel, aiProviderLabel, aiPurposeLabel, circuitLabel, circuitStateLabel, clientErrorKindLabel, errorTotals, formatKst,
+  rejectStatusLabel, versusYesterday, warningsOfKind,
+  contextLabel, crimeLabel, eventTypeLabel, featureLabel, flagLabel, ledgerLabel, stepLabel, verdictLabel, formatKstShort, jobLabel, jobState, libraryGenreLabel, sourceLabel, truncate, warningKind, warningText,
+} from './format';
 import type { CollectionJob } from './types';
 
 describe('libraryGenreLabel', () => {
@@ -99,6 +103,143 @@ describe('warningText', () => {
   it('falls back to the raw code for an unknown warning', () => {
     expect(warningText({ code: 'NEW_CODE', batchType: null })).toBe('NEW_CODE');
     expect(warningText({ code: 'NEW_CODE', batchType: 'tag_embedding' })).toBe('NEW_CODE(GNN 학습)');
+  });
+
+  // 디스코드 알림(backend/ops/status_alert.py 의 issue_text)과 같은 문구를 써서 두 곳의 표현이 어긋나지 않게 한다
+  it('describes the operations warnings with the same words as the Discord alert', () => {
+    expect(warningText({ code: 'AI_QUOTA_NEAR', batchType: 'gemini' })).toBe('AI 일일 한도 80% 넘음 (gemini)');
+    expect(warningText({ code: 'AI_SPIKE', batchType: 'ai' })).toBe('AI 호출이 평소의 5배 넘게 늘어남');
+    expect(warningText({ code: 'ABUSE_SPIKE', batchType: 'requests' })).toBe('차단 요청(403, 429)이 평소의 5배 넘게 늘어남');
+    expect(warningText({ code: 'FRONTEND_ERRORS', batchType: 'frontend' })).toBe('브라우저 오류가 평소의 5배 넘게 늘어남');
+  });
+});
+
+describe('warningKind', () => {
+  it('sorts each warning code into the area that explains it', () => {
+    for (const code of ['JOB_STUCK', 'JOB_STALE', 'JOB_FAILED', 'CATALOG_DROP', 'DETAIL_NO_WRITES']) {
+      expect(warningKind(code)).toBe('collection');
+    }
+    expect(warningKind('AI_QUOTA_NEAR')).toBe('ai');
+    expect(warningKind('AI_SPIKE')).toBe('ai');
+    expect(warningKind('ABUSE_SPIKE')).toBe('abuse');
+    expect(warningKind('FRONTEND_ERRORS')).toBe('frontend');
+  });
+
+  // 백엔드가 새 경고를 먼저 내보내도 어딘가에는 보이도록, 모르는 코드는 지금까지처럼 수집 경고로 둔다
+  it('keeps an unknown code with the collection warnings', () => {
+    expect(warningKind('NEW_CODE')).toBe('collection');
+  });
+
+  it('picks only the warnings of one kind, keeping their order', () => {
+    const warnings = [
+      { code: 'AI_SPIKE', batchType: 'ai' },
+      { code: 'JOB_STALE', batchType: 'embed_backfill' },
+      { code: 'AI_QUOTA_NEAR', batchType: 'groq' },
+    ];
+    expect(warningsOfKind(warnings, 'ai').map(w => w.code)).toEqual(['AI_SPIKE', 'AI_QUOTA_NEAR']);
+    expect(warningsOfKind(warnings, 'collection').map(w => w.code)).toEqual(['JOB_STALE']);
+    expect(warningsOfKind(warnings, 'abuse')).toEqual([]);
+  });
+});
+
+describe('sourceLabel', () => {
+  it('names direct and other visits in Korean and keeps every other source as it is', () => {
+    expect(sourceLabel('direct')).toBe('직접 방문');
+    expect(sourceLabel('other')).toBe('기타');
+    expect(sourceLabel('unknown')).toBe('기록 전');
+    expect(sourceLabel('reddit')).toBe('reddit');
+    expect(sourceLabel('example.com')).toBe('example.com');
+  });
+
+  // 유입원은 방문자가 ?ref= 로 마음대로 정할 수 있다, 객체의 상속 속성 이름이 와도 그 글자 그대로 보여 줘야 한다
+  // 예전에는 __proto__ 가 Object.prototype 을 돌려줘서 React 가 유입 화면을 그리지 못했다
+  it('keeps names of inherited object properties as plain text', () => {
+    for (const name of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+      expect(sourceLabel(name)).toBe(name);
+      expect(aiProviderLabel(name)).toBe(name);
+      expect(aiPurposeLabel(name)).toBe(name);
+      expect(aiOutcomeLabel(name)).toBe(name);
+      expect(circuitLabel(name)).toBe(name);
+      expect(circuitStateLabel(name)).toBe(name);
+      expect(clientErrorKindLabel(name)).toBe(name);
+      // 원래 있던 이름표도 같은 방식으로 찾는다, 그중 기능 이름표는 방문자가 정하는 이벤트 ref 를 받는다
+      expect(featureLabel(name)).toBe(name);
+      expect(stepLabel(name)).toBe(name);
+      expect(ledgerLabel(name)).toBe(name);
+      expect(crimeLabel(name)).toBe(name);
+      expect(contextLabel(name)).toBe(name);
+      expect(flagLabel(name)).toBe(name);
+      expect(jobLabel(name)).toBe(name);
+      expect(eventTypeLabel(name, null)).toBe(name);
+      expect(verdictLabel({ ledgerCode: name, crimeCode: name, genreCode: null })).toBe(`${name}, ${name}`);
+    }
+  });
+
+  it('still names the known codes of the original labels in Korean', () => {
+    expect(featureLabel('TASTE')).toBe('취향 점술소');
+    expect(stepLabel('LANDING_VISIT')).toBe('방문');
+    expect(ledgerLabel('PRACTICAL')).toBe('실속파');
+    expect(crimeLabel('INNOCENT')).toBe('무죄');
+    expect(contextLabel('MATCH')).toBe('매칭');
+    expect(flagLabel('similarInterleave')).toBe('인터리빙');
+  });
+});
+
+describe('AI labels', () => {
+  it('names providers, purposes and outcomes in Korean', () => {
+    expect(aiProviderLabel('groq')).toBe('Groq');
+    expect(aiProviderLabel('gemini')).toBe('Gemini');
+    expect(aiProviderLabel('gemini-embed')).toBe('Gemini 임베딩');
+    expect(aiProviderLabel('cache')).toBe('캐시');
+    expect(aiPurposeLabel('tags')).toBe('태그 추출');
+    expect(aiPurposeLabel('constraints')).toBe('조건 파싱');
+    expect(aiPurposeLabel('query')).toBe('검색어 임베딩');
+    expect(aiPurposeLabel('backfill')).toBe('임베딩 백필');
+    expect(aiOutcomeLabel('ok')).toBe('성공');
+    expect(aiOutcomeLabel('rate_limited')).toBe('한도 초과(429)');
+    expect(aiOutcomeLabel('circuit_open')).toBe('서킷 차단');
+    expect(aiOutcomeLabel('hit')).toBe('적중');
+  });
+
+  it('names circuits and their states, the circuit name by its provider', () => {
+    expect(circuitLabel('groqApi')).toBe('Groq');
+    expect(circuitLabel('geminiApi')).toBe('Gemini');
+    expect(circuitStateLabel('CLOSED')).toBe('정상');
+    expect(circuitStateLabel('OPEN')).toBe('차단');
+    expect(circuitStateLabel('HALF_OPEN')).toBe('시험 중');
+  });
+
+  it('keeps unknown values as they are', () => {
+    expect(aiProviderLabel('openai')).toBe('openai');
+    expect(aiPurposeLabel('summary')).toBe('summary');
+    expect(aiOutcomeLabel('weird')).toBe('weird');
+    expect(circuitLabel('steamApi')).toBe('steamApi');
+    expect(circuitStateLabel('FORCED_OPEN')).toBe('FORCED_OPEN');
+  });
+});
+
+describe('rejectStatusLabel / clientErrorKindLabel', () => {
+  it('adds what each rejected status means and keeps an unknown status as a number', () => {
+    expect(rejectStatusLabel(400)).toBe('400 잘못된 요청');
+    expect(rejectStatusLabel(403)).toBe('403 거부');
+    expect(rejectStatusLabel(413)).toBe('413 본문 초과');
+    expect(rejectStatusLabel(429)).toBe('429 요청 제한');
+    expect(rejectStatusLabel(418)).toBe('418');
+  });
+
+  it('names browser error kinds in Korean', () => {
+    expect(clientErrorKindLabel('JS')).toBe('스크립트');
+    expect(clientErrorKindLabel('CSP')).toBe('CSP 위반');
+    expect(clientErrorKindLabel('OTHER')).toBe('OTHER');
+  });
+});
+
+describe('versusYesterday', () => {
+  it('writes yesterday with the signed difference, or says it is the same', () => {
+    expect(versusYesterday(12, 8)).toBe('어제 8 (+4)');
+    expect(versusYesterday(0, 2)).toBe('어제 2 (-2)');
+    expect(versusYesterday(5, 5)).toBe('어제 5 (같음)');
+    expect(versusYesterday(1200, 0)).toBe('어제 0 (+1,200)');
   });
 });
 
