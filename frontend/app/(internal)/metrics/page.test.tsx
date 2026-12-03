@@ -100,12 +100,20 @@ afterEach(() => { cleanup(); });
 const chapterNav = () => screen.getByRole('navigation', { name: '대시보드 영역' });
 // 메뉴 버튼은 경고 점의 숨은 글자까지 이름에 들어가므로 앞부분으로 찾는다
 const chapterButton = (label: string) => within(chapterNav()).getByRole('button', { name: new RegExp(`^${label}`) });
-const goTo = (label: string) => fireEvent.click(chapterButton(label));
+// 메뉴는 서버가 토큰을 받아들인 뒤에 나타나므로 나타날 때까지 기다렸다가 누른다
+const goTo = async (label: string) => {
+  const nav = await screen.findByRole('navigation', { name: '대시보드 영역' });
+  fireEvent.click(within(nav).getByRole('button', { name: new RegExp(`^${label}`) }));
+};
 
 describe('MetricsPage', () => {
+  // 첫 렌더도 토큰 화면이라 입력칸이 있는지만 보면 확인 중에 갇혀도 통과한다, 입력칸이 풀렸는지까지 본다
   it('asks for a token when none is stored', async () => {
     render(<MetricsPage />);
-    expect(await screen.findByLabelText('접근 토큰')).toBeInTheDocument();
+    // 확인할 토큰이 없는데 토큰을 확인한다고 쓰지 않는다
+    expect(screen.getByRole('status')).toHaveTextContent('불러오는 중');
+    await waitFor(() => expect(screen.getByLabelText('접근 토큰')).toBeEnabled());
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('loads 7d with the stored token and shows the summary and funnels', async () => {
@@ -117,7 +125,7 @@ describe('MetricsPage', () => {
     // 요약의 테스트 완료는 추이의 합(4 + 2)이다
     expect(screen.getByTestId('kpi-testCompletes')).toHaveTextContent('6');
     expect(screen.getByTestId('kpi-visitors')).toHaveTextContent('120');
-    goTo('방문');
+    await goTo('방문');
     expect(await screen.findByLabelText('취향 테스트 퍼널')).toBeInTheDocument();
   });
 
@@ -134,8 +142,11 @@ describe('MetricsPage', () => {
     localStorage.setItem(TOKEN_KEY, 'bad');
     vi.mocked(fetchDashboard).mockRejectedValue(new DashboardAuthError('unauthorized'));
     render(<MetricsPage />);
-    expect(await screen.findByLabelText('접근 토큰')).toBeInTheDocument();
-    expect(screen.getByText('토큰이 올바르지 않습니다')).toBeInTheDocument();
+    expect(await screen.findByText('토큰이 올바르지 않습니다')).toBeInTheDocument();
+    const input = screen.getByLabelText('접근 토큰');
+    expect(input).toBeEnabled();
+    // 확인 중에 잠겼던 입력칸으로 초점을 돌려 바로 다시 입력할 수 있게 한다
+    expect(document.activeElement).toBe(input);
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
   });
 
@@ -144,7 +155,7 @@ describe('MetricsPage', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     render(<MetricsPage />);
     await screen.findByTestId('kpi-visitors');
-    goTo('결과');
+    await goTo('결과');
     expect(await screen.findByText('판정 기록 없음')).toBeInTheDocument();
   });
 
@@ -163,7 +174,7 @@ describe('MetricsPage', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(withVerdicts);
     render(<MetricsPage />);
     await screen.findByTestId('kpi-visitors');
-    goTo('결과');
+    await goTo('결과');
     expect(await screen.findByText('장부')).toBeInTheDocument();
     expect(screen.getByText('판결문')).toBeInTheDocument();
     expect(screen.getByText('장르')).toBeInTheDocument();
@@ -175,7 +186,7 @@ describe('MetricsPage', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     render(<MetricsPage />);
     await screen.findByTestId('kpi-visitors');
-    goTo('추천');
+    await goTo('추천');
     expect(await screen.findByText('아직 노출 데이터가 없습니다')).toBeInTheDocument();
   });
 
@@ -242,7 +253,7 @@ describe('MetricsPage', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
     render(<MetricsPage />);
-    goTo('서버');
+    await goTo('서버');
     expect(await screen.findByLabelText('서버 상태')).toBeInTheDocument();
     expect(screen.getByLabelText('최근 이벤트')).toBeInTheDocument();
     expect(screen.getByLabelText('최근 오류')).toBeInTheDocument();
@@ -257,7 +268,7 @@ describe('MetricsPage', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
     render(<MetricsPage />);
-    goTo('서버');
+    await goTo('서버');
     expect(await screen.findByText('실속파')).toBeInTheDocument();
   });
 
@@ -266,7 +277,7 @@ describe('MetricsPage', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
     render(<MetricsPage />);
-    goTo('서버');
+    await goTo('서버');
     expect(await screen.findByText('기동 이후 오류 없음')).toBeInTheDocument();
   });
 
@@ -285,8 +296,8 @@ describe('MetricsPage', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     vi.mocked(fetchStatus).mockRejectedValue(new DashboardAuthError('unauthorized'));
     render(<MetricsPage />);
-    expect(await screen.findByLabelText('접근 토큰')).toBeInTheDocument();
-    expect(screen.getByText('토큰이 올바르지 않습니다')).toBeInTheDocument();
+    expect(await screen.findByText('토큰이 올바르지 않습니다')).toBeInTheDocument();
+    expect(screen.getByLabelText('접근 토큰')).toBeEnabled();
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
   });
 
@@ -298,8 +309,8 @@ describe('MetricsPage', () => {
     vi.mocked(fetchStatus).mockRejectedValue(new DashboardAuthError('unauthorized'));
 
     render(<MetricsPage />);
-    // 운영 상태 조회가 먼저 401 로 실패해 토큰 화면으로 간다
-    expect(await screen.findByLabelText('접근 토큰')).toBeInTheDocument();
+    // 운영 상태 조회가 먼저 401 로 실패해 토큰 화면으로 간다, 첫 화면도 토큰 화면이라 오류 문구로 401 처리 시점을 기다린다
+    expect(await screen.findByText('토큰이 올바르지 않습니다')).toBeInTheDocument();
 
     // 늦게 도착하는 대시보드 응답(성공)이 토큰 화면을 다시 뒤집으면 안 된다
     // act 로 후속 처리(setState)까지 끝날 때까지 기다린 뒤 확인한다
@@ -315,7 +326,7 @@ describe('MetricsPage', () => {
     vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
     render(<MetricsPage />);
     // UTC 2026-11-08T05:47:22Z 는 한국 시간으로 11-08 14:47 이다
-    goTo('서버');
+    await goTo('서버');
     expect(await screen.findByText('11-08 14:47')).toBeInTheDocument();
   });
 
@@ -324,7 +335,7 @@ describe('MetricsPage', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
     render(<MetricsPage />);
-    goTo('수집');
+    await goTo('수집');
     const section = await screen.findByLabelText('수집');
     expect(within(section).getByText('경고 없음')).toBeInTheDocument();
 
@@ -374,7 +385,7 @@ describe('MetricsPage', () => {
       },
     });
     render(<MetricsPage />);
-    goTo('수집');
+    await goTo('수집');
     const warnings = await screen.findByLabelText('수집 경고');
     expect(within(warnings).getByText('GNN 학습 24시간 넘게 끝나지 않음 (멈춤 추정)')).toBeInTheDocument();
     expect(within(warnings).getByText('태그 쌍 마지막 실행 실패')).toBeInTheDocument();
@@ -394,7 +405,7 @@ describe('MetricsPage', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
     render(<MetricsPage />);
-    goTo('수집');
+    await goTo('수집');
     const table = await screen.findByLabelText('배치 작업');
     const row = within(table).getByText('카탈로그 수집').closest('tr')!;
     const note = within(row).getByTitle(LONG_NOTE);
@@ -410,7 +421,7 @@ describe('MetricsPage', () => {
       collection: { ...sampleStatus.collection, flags: [{ name: 'similarInterleave', enabled: true }] },
     });
     render(<MetricsPage />);
-    goTo('수집');
+    await goTo('수집');
     expect(await screen.findByLabelText('기능 설정')).toHaveTextContent('인터리빙켜짐');
   });
 
@@ -427,7 +438,7 @@ describe('MetricsPage', () => {
       collection: { ...sampleStatus.collection, jobs, warnings: [{ code: 'JOB_STALE', batchType: 'tag_embedding' }] },
     });
     render(<MetricsPage />);
-    goTo('수집');
+    await goTo('수집');
     const warnings = await screen.findByLabelText('수집 경고');
     expect(within(warnings).getByText('GNN 학습 주기 초과')).toBeInTheDocument();
     const gnnRow = within(screen.getByLabelText('배치 작업')).getByText('GNN 학습').closest('tr')!;
@@ -470,7 +481,7 @@ describe('MetricsPage chapters', () => {
     expect(screen.queryByLabelText('배치 작업')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('서버 상태')).not.toBeInTheDocument();
 
-    goTo('방문');
+    await goTo('방문');
     expect(await screen.findByLabelText('취향 테스트 퍼널')).toBeInTheDocument();
     expect(screen.getByLabelText('라이브러리 분석 퍼널')).toBeInTheDocument();
     expect(screen.queryByTestId('kpi-visitors')).not.toBeInTheDocument();
@@ -478,11 +489,11 @@ describe('MetricsPage chapters', () => {
     expect(chapterButton('방문')).toHaveAttribute('aria-current', 'page');
     expect(chapterButton('개요')).not.toHaveAttribute('aria-current');
 
-    goTo('결과');
+    await goTo('결과');
     expect(await screen.findByLabelText('결과 분포')).toBeInTheDocument();
     expect(screen.queryByLabelText('취향 테스트 퍼널')).not.toBeInTheDocument();
 
-    goTo('추천');
+    await goTo('추천');
     expect(await screen.findByLabelText('추천 반응')).toBeInTheDocument();
     expect(screen.getByLabelText('공유')).toBeInTheDocument();
     expect(screen.queryByLabelText('결과 분포')).not.toBeInTheDocument();
@@ -494,9 +505,9 @@ describe('MetricsPage chapters', () => {
     vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
     render(<MetricsPage />);
     await screen.findByTestId('kpi-visitors');
-    goTo('결과');
+    await goTo('결과');
     expect(window.location.hash).toBe('#results');
-    goTo('서버');
+    await goTo('서버');
     expect(window.location.hash).toBe('#server');
   });
 
@@ -549,16 +560,16 @@ describe('MetricsPage chapters', () => {
     await screen.findByTestId('kpi-visitors');
     expect(screen.getByRole('group', { name: '기간' })).toBeInTheDocument();
 
-    goTo('수집');
+    await goTo('수집');
     await screen.findByLabelText('배치 작업');
     expect(screen.queryByRole('group', { name: '기간' })).not.toBeInTheDocument();
 
-    goTo('서버');
+    await goTo('서버');
     await screen.findByLabelText('서버 상태');
     expect(screen.queryByRole('group', { name: '기간' })).not.toBeInTheDocument();
 
     for (const label of ['방문', '결과', '추천']) {
-      goTo(label);
+      await goTo(label);
       await waitFor(() => expect(chapterButton(label)).toHaveAttribute('aria-current', 'page'));
       expect(screen.getByRole('group', { name: '기간' })).toBeInTheDocument();
     }
@@ -603,17 +614,17 @@ describe('MetricsPage chapters', () => {
     expect(await screen.findByLabelText('배치 작업')).toBeInTheDocument();
     expect(window.location.hash).toBe('#collection');
 
-    goTo('개요');
+    await goTo('개요');
     fireEvent.click(await screen.findByTestId('card-errors'));
     expect(await screen.findByLabelText('최근 오류')).toBeInTheDocument();
     expect(window.location.hash).toBe('#server');
 
-    goTo('개요');
+    await goTo('개요');
     fireEvent.click(await screen.findByTestId('card-visitors'));
     expect(await screen.findByLabelText('취향 테스트 퍼널')).toBeInTheDocument();
     expect(window.location.hash).toBe('#visits');
 
-    goTo('개요');
+    await goTo('개요');
     fireEvent.click(await screen.findByTestId('card-deploy'));
     expect(await screen.findByLabelText('서버 상태')).toBeInTheDocument();
   });
@@ -700,7 +711,7 @@ describe('MetricsPage chapters', () => {
       },
     });
     render(<MetricsPage />);
-    goTo('수집');
+    await goTo('수집');
     const warnings = await screen.findByLabelText('수집 경고');
     expect(within(warnings).getByText('임베딩 주기 초과')).toBeInTheDocument();
     expect(within(warnings).queryByText(/AI/)).not.toBeInTheDocument();
@@ -724,7 +735,7 @@ describe('MetricsPage chapters', () => {
 
   it('shows no chapter menu on the token screen', async () => {
     render(<MetricsPage />);
-    expect(await screen.findByLabelText('접근 토큰')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('접근 토큰')).toBeEnabled());
     expect(screen.queryByRole('navigation', { name: '대시보드 영역' })).not.toBeInTheDocument();
   });
 
@@ -734,7 +745,7 @@ describe('MetricsPage chapters', () => {
     vi.mocked(fetchDashboard).mockRejectedValue(new DashboardAuthError('unauthorized'));
     vi.mocked(fetchStatus).mockRejectedValue(new DashboardAuthError('unauthorized'));
     render(<MetricsPage />);
-    expect(await screen.findByLabelText('접근 토큰')).toBeInTheDocument();
+    expect(await screen.findByText('토큰이 올바르지 않습니다')).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: '대시보드 영역' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('서버 상태')).not.toBeInTheDocument();
   });
@@ -758,7 +769,7 @@ describe('MetricsPage inflow chapter', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sampleWithInflow);
     vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
     render(<MetricsPage />);
-    goTo('유입');
+    await goTo('유입');
     const sources = await screen.findByLabelText('유입원별');
     const reddit = within(sources).getByText('reddit').closest('tr')!;
     for (const value of ['10', '6', '3', '30%']) expect(within(reddit).getByText(value)).toBeInTheDocument();
@@ -774,7 +785,7 @@ describe('MetricsPage inflow chapter', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sampleWithInflow);
     vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
     render(<MetricsPage />);
-    goTo('유입');
+    await goTo('유입');
     const campaigns = await screen.findByLabelText('캠페인별');
     const row = within(campaigns).getByText('r_sideproject').closest('tr')!;
     expect(within(row).getByText('reddit')).toBeInTheDocument();
@@ -792,7 +803,7 @@ describe('MetricsPage inflow chapter', () => {
     });
     vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
     render(<MetricsPage />);
-    goTo('유입');
+    await goTo('유입');
     const sources = await screen.findByLabelText('유입원별');
     expect(within(sources).getByText('기록 전')).toBeInTheDocument();
   });
@@ -809,7 +820,7 @@ describe('MetricsPage inflow chapter', () => {
     });
     vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
     render(<MetricsPage />);
-    goTo('유입');
+    await goTo('유입');
     expect(await within(await screen.findByLabelText('유입원별')).findByText('__proto__')).toBeInTheDocument();
     expect(within(screen.getByLabelText('캠페인별')).getByText('constructor')).toBeInTheDocument();
   });
@@ -819,7 +830,7 @@ describe('MetricsPage inflow chapter', () => {
     vi.mocked(fetchDashboard).mockResolvedValue({ ...sample, inflow: null });
     vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
     render(<MetricsPage />);
-    goTo('유입');
+    await goTo('유입');
     expect(await screen.findByText('서버가 유입 기록을 보내지 않았습니다')).toBeInTheDocument();
   });
 
@@ -828,7 +839,7 @@ describe('MetricsPage inflow chapter', () => {
     vi.mocked(fetchDashboard).mockResolvedValue({ ...sample, inflow: { sources: [], campaigns: [] } });
     vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
     render(<MetricsPage />);
-    goTo('유입');
+    await goTo('유입');
     expect(await screen.findByText('이 기간에 기록된 유입이 없습니다')).toBeInTheDocument();
     expect(screen.getByText('캠페인 꼬리표가 붙은 방문이 없습니다')).toBeInTheDocument();
   });
@@ -839,7 +850,7 @@ describe('MetricsPage inflow chapter', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
     render(<MetricsPage />);
-    goTo('유입');
+    await goTo('유입');
     expect(await screen.findByText('서버가 유입 기록을 보내지 않았습니다')).toBeInTheDocument();
   });
 });
@@ -875,7 +886,7 @@ describe('MetricsPage AI usage chapter', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     vi.mocked(fetchStatus).mockResolvedValue(statusWithOps);
     render(<MetricsPage />);
-    goTo('AI');
+    await goTo('AI');
     const providers = await screen.findByLabelText('제공자별 오늘');
     const groq = within(providers).getByText('Groq').closest('tr')!;
     for (const value of ['500', '1,000', '50%']) expect(within(groq).getByText(value)).toBeInTheDocument();
@@ -891,7 +902,7 @@ describe('MetricsPage AI usage chapter', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     vi.mocked(fetchStatus).mockResolvedValue(statusWithOps);
     render(<MetricsPage />);
-    goTo('AI');
+    await goTo('AI');
     const today = await screen.findByLabelText('오늘 호출');
     const chat = within(today).getByText('3,400').closest('tr')!;
     expect(within(chat).getByText('조건 파싱')).toBeInTheDocument();
@@ -912,7 +923,7 @@ describe('MetricsPage AI usage chapter', () => {
     });
     render(<MetricsPage />);
     await waitFor(() => expect(within(chapterButton('AI')).getByText('경고 있음')).toBeInTheDocument());
-    goTo('AI');
+    await goTo('AI');
     const circuits = await screen.findByLabelText('서킷 상태');
     expect(within(within(circuits).getByText('Gemini').closest('div')!).getByText('차단')).toBeInTheDocument();
     expect(within(within(circuits).getByText('Groq').closest('div')!).getByText('정상')).toBeInTheDocument();
@@ -939,7 +950,7 @@ describe('MetricsPage AI usage chapter', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
     render(<MetricsPage />);
-    goTo('AI');
+    await goTo('AI');
     expect(await screen.findByText('서버가 운영 지표를 보내지 않았습니다')).toBeInTheDocument();
   });
 });
@@ -973,7 +984,7 @@ describe('MetricsPage abuse chapter', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     vi.mocked(fetchStatus).mockResolvedValue(statusWithAbuse);
     render(<MetricsPage />);
-    goTo('남용');
+    await goTo('남용');
     const routes = await screen.findByLabelText('경로별 거부 요청');
     const match = within(routes).getByText('/api/recommend/match').closest('tr')!;
     for (const value of ['429 요청 제한', '12', '40']) expect(within(match).getByText(value)).toBeInTheDocument();
@@ -988,10 +999,11 @@ describe('MetricsPage abuse chapter', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     vi.mocked(fetchStatus).mockResolvedValue(statusWithAbuse);
     render(<MetricsPage />);
-    goTo('남용');
+    await goTo('남용');
     const ips = await screen.findByLabelText('오늘 많이 차단된 IP');
     expect(within(within(ips).getByText('a1b2c3d4').closest('tr')!).getByText('15')).toBeInTheDocument();
     expect(within(ips).getByText(/오늘 하루\(한국 날짜\) 403 과 429 만 셉니다/)).toBeInTheDocument();
+    expect(within(screen.getByLabelText('경로별 거부 요청')).getByText(/400, 401, 403, 413, 429 를 셉니다/)).toBeInTheDocument();
     expect(within(screen.getByLabelText('경로별 거부 요청')).getByText(/오늘은 한국 날짜 기준/)).toBeInTheDocument();
   });
 
@@ -1015,7 +1027,7 @@ describe('MetricsPage abuse chapter', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     vi.mocked(fetchStatus).mockResolvedValue(statusWithOps);
     render(<MetricsPage />);
-    goTo('남용');
+    await goTo('남용');
     expect(await screen.findByText('7일 동안 거부한 요청이 없습니다')).toBeInTheDocument();
   });
 });
@@ -1026,7 +1038,7 @@ describe('MetricsPage browser errors', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     vi.mocked(fetchStatus).mockResolvedValue(statusWithAbuse);
     render(<MetricsPage />);
-    goTo('서버');
+    await goTo('서버');
     const errors = await screen.findByLabelText('브라우저 오류');
     // recent 는 지금 시간 칸과 바로 앞 칸의 합이라 1~2시간 범위다
     expect(within(errors).getByText('최근 2시간 이내 3회')).toBeInTheDocument();
@@ -1052,7 +1064,7 @@ describe('MetricsPage browser errors', () => {
     render(<MetricsPage />);
     // 5xx 가 없어도 브라우저 오류 경고가 있으면 서버, 오류 메뉴에 점을 찍는다
     await waitFor(() => expect(within(chapterButton('서버')).getByText('경고 있음')).toBeInTheDocument());
-    goTo('서버');
+    await goTo('서버');
     const warnings = await screen.findByLabelText('브라우저 오류 경고');
     expect(within(warnings).getByText('브라우저 오류가 평소의 5배 넘게 늘어남')).toBeInTheDocument();
   });
@@ -1090,7 +1102,7 @@ describe('MetricsPage browser errors', () => {
     vi.mocked(fetchDashboard).mockResolvedValue(sample);
     vi.mocked(fetchStatus).mockResolvedValue(statusWithOps);
     render(<MetricsPage />);
-    goTo('서버');
+    await goTo('서버');
     expect(await screen.findByText('7일 동안 브라우저 오류가 없습니다')).toBeInTheDocument();
   });
 });
@@ -1128,7 +1140,7 @@ describe('MetricsPage today cards', () => {
       ['today-visitors', '#visits', '취향 테스트 퍼널'],
     ];
     for (const [testId, hash, label] of cases) {
-      goTo('개요');
+      await goTo('개요');
       fireEvent.click(await screen.findByTestId(testId));
       expect(await screen.findByLabelText(label)).toBeInTheDocument();
       expect(window.location.hash).toBe(hash);
@@ -1180,7 +1192,7 @@ describe('MetricsPage with event refs named after inherited object properties', 
     });
     vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
     render(<MetricsPage />);
-    goTo('결과');
+    await goTo('결과');
     const features = await screen.findByLabelText('기능 선택');
     expect(within(features).getByText('__proto__')).toBeInTheDocument();
     expect(within(features).getByText('constructor')).toBeInTheDocument();
@@ -1196,8 +1208,137 @@ describe('MetricsPage with event refs named after inherited object properties', 
       ],
     });
     render(<MetricsPage />);
-    goTo('서버');
+    await goTo('서버');
     const events = await screen.findByLabelText('최근 이벤트');
     expect(within(events).getByText('__proto__')).toBeInTheDocument();
+  });
+});
+
+// 응답을 테스트가 원하는 때에 돌려주려고 결과를 밖에서 정하는 Promise 를 만든다
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
+const dashboardMenu = () => screen.queryByRole('navigation', { name: '대시보드 영역' });
+
+// 예전에는 토큰을 넣자마자 대시보드 틀을 그렸다가 401 을 받고서야 토큰 화면으로 돌아가서, 틀린 토큰으로도 잠깐 들어가진 것처럼 보였다
+describe('MetricsPage token check', () => {
+  it('keeps the dashboard hidden while a submitted token is checked and never shows it for a rejected token', async () => {
+    render(<MetricsPage />);
+    const input = await screen.findByLabelText('접근 토큰');
+    const dashboard = deferred<Dashboard>();
+    const status = deferred<Status>();
+    vi.mocked(fetchDashboard).mockReturnValue(dashboard.promise);
+    vi.mocked(fetchStatus).mockReturnValue(status.promise);
+    fireEvent.change(input, { target: { value: 'wrong' } });
+    fireEvent.click(screen.getByRole('button', { name: '열기' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('토큰을 확인하는 중');
+    expect(screen.getByRole('button', { name: '열기' })).toBeDisabled();
+    expect(dashboardMenu()).not.toBeInTheDocument();
+
+    await act(async () => {
+      dashboard.reject(new DashboardAuthError('unauthorized'));
+      status.reject(new DashboardAuthError('unauthorized'));
+    });
+    expect(await screen.findByText('토큰이 올바르지 않습니다')).toBeInTheDocument();
+    expect(dashboardMenu()).not.toBeInTheDocument();
+  });
+
+  it('opens the dashboard as soon as the server accepts the token', async () => {
+    render(<MetricsPage />);
+    const input = await screen.findByLabelText('접근 토큰');
+    const dashboard = deferred<Dashboard>();
+    const status = deferred<Status>();
+    vi.mocked(fetchDashboard).mockReturnValue(dashboard.promise);
+    vi.mocked(fetchStatus).mockReturnValue(status.promise);
+    fireEvent.change(input, { target: { value: 'secret' } });
+    fireEvent.click(screen.getByRole('button', { name: '열기' }));
+    expect(await screen.findByRole('status')).toBeInTheDocument();
+
+    // 두 요청 중 하나만 먼저 성공해도 토큰은 맞은 것이므로 대시보드를 연다
+    await act(async () => { status.resolve(sampleStatus); });
+    await waitFor(() => expect(dashboardMenu()).toBeInTheDocument());
+    expect(screen.queryByText('토큰을 확인하는 중입니다')).not.toBeInTheDocument();
+  });
+
+  it('checks a stored token before showing the dashboard', async () => {
+    localStorage.setItem(TOKEN_KEY, 'stale');
+    const dashboard = deferred<Dashboard>();
+    const status = deferred<Status>();
+    vi.mocked(fetchDashboard).mockReturnValue(dashboard.promise);
+    vi.mocked(fetchStatus).mockReturnValue(status.promise);
+    render(<MetricsPage />);
+
+    expect(await screen.findByRole('status')).toHaveTextContent('토큰을 확인하는 중');
+    expect(dashboardMenu()).not.toBeInTheDocument();
+
+    await act(async () => {
+      dashboard.reject(new DashboardAuthError('unauthorized'));
+      status.reject(new DashboardAuthError('unauthorized'));
+    });
+    expect(await screen.findByLabelText('접근 토큰')).not.toBeDisabled();
+    expect(dashboardMenu()).not.toBeInTheDocument();
+  });
+
+  // 틀린 토큰 뒤에 맞는 토큰을 넣으면 이전 오류 문구가 대시보드에 남지 않아야 한다
+  // 운영 상태 조회가 먼저 성공하면 대시보드가 열리는데, 그때 "토큰이 올바르지 않습니다"가 보이던 문제를 막는다
+  it('does not carry the previous token error into the dashboard', async () => {
+    localStorage.setItem(TOKEN_KEY, 'wrong');
+    vi.mocked(fetchDashboard).mockRejectedValueOnce(new DashboardAuthError('unauthorized'));
+    vi.mocked(fetchStatus).mockRejectedValueOnce(new DashboardAuthError('unauthorized'));
+    render(<MetricsPage />);
+    expect(await screen.findByText('토큰이 올바르지 않습니다')).toBeInTheDocument();
+
+    const dashboard = deferred<Dashboard>();
+    vi.mocked(fetchDashboard).mockReturnValue(dashboard.promise);
+    vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
+    fireEvent.change(screen.getByLabelText('접근 토큰'), { target: { value: 'secret' } });
+    fireEvent.click(screen.getByRole('button', { name: '열기' }));
+    await waitFor(() => expect(dashboardMenu()).toBeInTheDocument());
+    expect(screen.queryByText('토큰이 올바르지 않습니다')).not.toBeInTheDocument();
+  });
+
+  // 401 이 아닌 실패(요청 제한, 네트워크)는 토큰이 맞다는 증거가 아니므로, 반대쪽 요청의 결과를 기다린다
+  it('waits for the other request when one fails without a 401', async () => {
+    localStorage.setItem(TOKEN_KEY, 'wrong');
+    const status = deferred<Status>();
+    vi.mocked(fetchDashboard).mockRejectedValue(new Error('too many requests'));
+    vi.mocked(fetchStatus).mockReturnValue(status.promise);
+    render(<MetricsPage />);
+    await waitFor(() => expect(fetchDashboard).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.getByRole('status')).toHaveTextContent('토큰을 확인하는 중');
+    expect(dashboardMenu()).not.toBeInTheDocument();
+
+    await act(async () => { status.reject(new DashboardAuthError('unauthorized')); });
+    expect(await screen.findByText('토큰이 올바르지 않습니다')).toBeInTheDocument();
+    expect(dashboardMenu()).not.toBeInTheDocument();
+  });
+
+  // 서버가 응답하지 않으면 확인 중 화면에 갇히므로 그만두고 다른 토큰을 넣을 길을 둔다
+  it('lets the user cancel a check that does not finish', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockReturnValue(deferred<Dashboard>().promise);
+    vi.mocked(fetchStatus).mockReturnValue(deferred<Status>().promise);
+    render(<MetricsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: '취소' }));
+    expect(screen.getByLabelText('접근 토큰')).toBeEnabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+  });
+
+  // 서버에 닿지 못한 것은 토큰이 틀렸다는 뜻이 아니므로, 확인 중 화면에 갇히지 않고 예전처럼 오류를 보여 준다
+  it('opens the dashboard with error messages when the server cannot be reached', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockRejectedValue(new Error('down'));
+    vi.mocked(fetchStatus).mockRejectedValue(new Error('down'));
+    render(<MetricsPage />);
+    expect(await screen.findByText('지표를 불러오지 못했습니다')).toBeInTheDocument();
+    expect(dashboardMenu()).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

@@ -16,7 +16,7 @@ export default function AbusePanel({ ops, warnings }: { ops: Ops | null | undefi
         <div className={styles.two}>
           <section className={styles.card} aria-label="경로별 거부 요청">
             <h3>경로별 거부 요청</h3>
-            <p className={styles.note}>400, 403, 413, 429 를 셉니다. 오늘은 한국 날짜 기준입니다</p>
+            <p className={styles.note}>400, 401, 403, 413, 429 를 셉니다. 오늘은 한국 날짜 기준입니다</p>
             {ops.rejects.routes.length === 0 ? (
               <p className={styles.note}>7일 동안 거부한 요청이 없습니다</p>
             ) : (

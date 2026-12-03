@@ -221,6 +221,8 @@ describe('AI labels', () => {
 describe('rejectStatusLabel / clientErrorKindLabel', () => {
   it('adds what each rejected status means and keeps an unknown status as a number', () => {
     expect(rejectStatusLabel(400)).toBe('400 잘못된 요청');
+    // 백엔드 RejectStatsFilter 는 401 도 센다, 관리자 토큰이 틀린 요청이 여기에 잡힌다
+    expect(rejectStatusLabel(401)).toBe('401 인증 실패');
     expect(rejectStatusLabel(403)).toBe('403 거부');
     expect(rejectStatusLabel(413)).toBe('413 본문 초과');
     expect(rejectStatusLabel(429)).toBe('429 요청 제한');
