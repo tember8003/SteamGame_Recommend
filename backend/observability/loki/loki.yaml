@@ -1,0 +1,46 @@
+# 외부에서 닿지 않는 단일 서버라 테넌트 인증을 쓰지 않는다
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+  log_level: warn
+
+# 서버 한 대라 단일 노드, 로컬 파일시스템 저장으로 충분하다
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    # 보관 기간 삭제는 24h 인덱스 주기에서만 동작한다
+    - from: 2026-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  # 배포 이전 로그를 2주 동안 찾을 수 있게 한다
+  retention_period: 336h
+
+compactor:
+  working_directory: /loki/compactor
+  # 이 값이 없으면 압축만 하고 기간 지난 청크를 실제로 지우지 않는다
+  retention_enabled: true
+  delete_request_store: filesystem
+  retention_delete_delay: 2h
+
+# 외부로 사용 통계를 보내지 않는다
+analytics:
+  reporting_enabled: false

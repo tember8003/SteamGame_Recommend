@@ -1,0 +1,75 @@
+// 배포로 컨테이너가 바뀌어도 빨리 다시 붙도록 목록을 5초마다 새로 읽는다
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  // 개인정보가 섞일 수 있는 다른 컨테이너 로그는 처음부터 읽지 않는다
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(" + sys.env("LOG_CONTAINERS") + ")"
+    action        = "keep"
+  }
+
+  // Docker 가 이름 앞에 붙이는 / 를 떼어 Grafana 에서 이름 그대로 찾게 한다
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.containers.output
+  forward_to = [loki.process.scrub.receiver]
+}
+
+loki.process "scrub" {
+  // 예외 메시지 URL 에 실린 API 키와 Steam ID 가 Loki 에 14일 남지 않게 값만 가린다
+  stage.replace {
+    expression = "(?:key|steamid|steamids|vanityurl)=([^&\\s\"]+)"
+    replace    = "***"
+  }
+
+  // 이름 없이 찍힌 Steam ID 도 사람을 가리키므로 형태로 찾아 가린다, 앱이 남기는 ***1234 는 7656119 로 시작하지 않아 그대로다
+  stage.replace {
+    expression = "\\b(7656119\\d{10})\\b"
+    replace    = "***"
+  }
+
+  // Caddy 오류 로그 등에 찍힌 접속자 IPv4 원문이 Loki 에 남지 않게 모든 줄에서 가린다
+  stage.replace {
+    expression = "\\b(\\d{1,3}(?:\\.\\d{1,3}){3})\\b"
+    replace    = "***"
+  }
+
+  // 일반 IPv6 정규식은 12:34:56 같은 시각까지 망가뜨리므로 IP 가 들어가는 JSON 키의 값만 가린다
+  stage.replace {
+    expression = "(?i)\"(?:remote_ip|client_ip)\"\\s*:\\s*\"([^\"]*)\""
+    replace    = "***"
+  }
+
+  // 프록시 헤더 배열에는 여러 IP 가 섞이므로 배열 안 전체를 하나의 가린 값으로 바꾼다
+  stage.replace {
+    expression = "(?i)\"(?:x-forwarded-for|x-real-ip)\"\\s*:\\s*\\[([^\\]]*)\\]"
+    replace    = "\"***\""
+  }
+
+  // Caddy 오류 로그는 요청 헤더를 통째로 남기는데 X-Metrics-Token 같은 사용자 정의 비밀 헤더는 Caddy 가 가리지 않는다
+  stage.replace {
+    expression = "(?i)\"(?:x-metrics-token|[^\"]*(?:token|secret|api-key)[^\"]*)\"\\s*:\\s*\\[([^\\]]*)\\]"
+    replace    = "\"***\""
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

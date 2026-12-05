@@ -78,7 +78,9 @@ public class GeminiChatProvider implements ChatCompletionProvider {
         String raw;
         try {
             raw = webClient.post()
-                    .uri(chatUrl + "?key=" + apiKey)
+                    .uri(chatUrl)
+                    // URL 에 키가 있으면 예외 로그와 지표 uri 라벨에 남으므로 헤더로 보낸다
+                    .header("x-goog-api-key", apiKey)
                     .bodyValue(body)
                     .retrieve()
                     .onStatus(HttpStatusCode::isError, resp ->

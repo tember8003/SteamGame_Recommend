@@ -11,5 +11,22 @@ services:
     volumes:
       - steamgames_pgdata:/var/lib/postgresql/data
 
+  # 운영처럼 컨테이너 로그와 app:8889 수집 경로를 로컬에서 시험하려고 둔다, app 프로필이라 평소 up 에는 뜨지 않는다
+  app:
+    build: .
+    container_name: sgr-app
+    profiles: ["app"]
+    depends_on:
+      - postgres
+    env_file:
+      - .env
+    # .env 의 localhost 값을 덮어 compose 네트워크 안의 postgres 로 붙게 한다
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+    # 관리 포트 8889 는 같은 네트워크의 수집기만 쓰므로 호스트에 열지 않는다
+    ports:
+      - "8888:8888"
+
 volumes:
   steamgames_pgdata:

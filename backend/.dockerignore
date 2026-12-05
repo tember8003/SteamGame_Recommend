@@ -12,3 +12,4 @@ docs
 *.log
 *.jar
 .env
+observability

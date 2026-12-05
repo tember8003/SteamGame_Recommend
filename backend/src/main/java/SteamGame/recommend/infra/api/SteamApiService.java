@@ -3,6 +3,7 @@ package SteamGame.recommend.infra.api;
 import SteamGame.recommend.domain.game.dto.GamePlaytimeInfo;
 import SteamGame.recommend.domain.game.dto.PlayerStatsInfo;
 import SteamGame.recommend.exception.SteamApiException;
+import SteamGame.recommend.infra.utils.LogMasks;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
@@ -56,7 +57,7 @@ public class SteamApiService {
 
             return parseOwnedGamesResponse(response, steamId);
         } catch (Exception e) {
-            log.error("Unexpected error while retrieving owned games: steamId={}", steamId, e);
+            log.error("Unexpected error while retrieving owned games: steamId={}", LogMasks.steamId(steamId), e);
             throw new SteamApiException("Failed to retrieve owned games", steamId, e);
         }
     }
@@ -83,7 +84,7 @@ public class SteamApiService {
 
             return parseRecentGamesResponse(response, steamId);
         } catch (Exception e) {
-            log.error("Unexpected error while retrieving recently played games: steamId={}", steamId, e);
+            log.error("Unexpected error while retrieving recently played games: steamId={}", LogMasks.steamId(steamId), e);
             throw new SteamApiException("Failed to retrieve recently played games", steamId, e);
         }
     }
@@ -112,7 +113,7 @@ public class SteamApiService {
 
             return parsePlaytimeResponse(response, steamId);
         } catch (Exception e) {
-            log.error("Unexpected error while retrieving playtime data: steamId={}", steamId, e);
+            log.error("Unexpected error while retrieving playtime data: steamId={}", LogMasks.steamId(steamId), e);
             throw new SteamApiException("Failed to retrieve playtime data", steamId, e);
         }
     }
@@ -138,7 +139,7 @@ public class SteamApiService {
 
             return parsePlayerStatsResponse(response, steamId);
         } catch (Exception e) {
-            log.error("Unexpected error while retrieving player statistics: steamId={}", steamId, e);
+            log.error("Unexpected error while retrieving player statistics: steamId={}", LogMasks.steamId(steamId), e);
             throw new SteamApiException("Failed to retrieve player statistics", steamId, e);
         }
     }
@@ -163,7 +164,7 @@ public class SteamApiService {
                     .path("games");
 
             if (games.isMissingNode() || !games.isArray()) {
-                log.warn("Owned games list is empty: steamId={}", steamId);
+                log.warn("Owned games list is empty: steamId={}", LogMasks.steamId(steamId));
                 return Collections.emptyList();
             }
 
@@ -175,11 +176,11 @@ public class SteamApiService {
                 }
             }
 
-            log.info("Retrieved {} owned games successfully: steamId={}", appids.size(), steamId);
+            log.info("Retrieved {} owned games successfully: steamId={}", appids.size(), LogMasks.steamId(steamId));
             return appids;
 
         } catch (Exception e) {
-            log.error("Failed to parse owned games response: steamId={}", steamId, e);
+            log.error("Failed to parse owned games response: steamId={}", LogMasks.steamId(steamId), e);
             throw new SteamApiException("Failed to parse owned games data", steamId, e);
         }
     }
@@ -191,7 +192,7 @@ public class SteamApiService {
                     .path("games");
 
             if (games.isMissingNode() || !games.isArray()) {
-                log.info("No recently played games found: steamId={}", steamId);
+                log.info("No recently played games found: steamId={}", LogMasks.steamId(steamId));
                 return Collections.emptyList();
             }
 
@@ -203,11 +204,11 @@ public class SteamApiService {
                 }
             }
 
-            log.info("Retrieved {} recently played games successfully: steamId={}", recentAppIds.size(), steamId);
+            log.info("Retrieved {} recently played games successfully: steamId={}", recentAppIds.size(), LogMasks.steamId(steamId));
             return recentAppIds;
 
         } catch (Exception e) {
-            log.error("Failed to parse recent games response: steamId={}", steamId, e);
+            log.error("Failed to parse recent games response: steamId={}", LogMasks.steamId(steamId), e);
             throw new SteamApiException("Failed to parse recent games data", steamId, e);
         }
     }
@@ -220,7 +221,7 @@ public class SteamApiService {
                     .path("games");
 
             if (games.isMissingNode() || !games.isArray()) {
-                log.warn("Playtime data is empty: steamId={}", steamId);
+                log.warn("Playtime data is empty: steamId={}", LogMasks.steamId(steamId));
                 return Collections.emptyMap();
             }
 
@@ -237,7 +238,7 @@ public class SteamApiService {
 
                     if (playtime2Weeks > 0) {
                         log.info("Recent game found: steamId={}, appId={}, 2weeks={}min ({}h)",
-                                steamId, appId, playtime2Weeks, playtime2Weeks / 60.0);
+                                LogMasks.steamId(steamId), appId, playtime2Weeks, playtime2Weeks / 60.0);
                     }
 
                     GamePlaytimeInfo info = new GamePlaytimeInfo(
@@ -261,7 +262,7 @@ public class SteamApiService {
                             info.getLastPlayedDate());
 
                 } catch (Exception e) {
-                    log.warn("Failed to parse individual game playtime: steamId={}, game={}", steamId, game, e);
+                    log.warn("Failed to parse individual game playtime: steamId={}, game={}", LogMasks.steamId(steamId), game, e);
                     // Continue processing despite individual game errors
                 }
             }
@@ -271,12 +272,12 @@ public class SteamApiService {
                     .count();
 
             log.info("Retrieved {} playtime data entries successfully: steamId={}, recentPlayGames={}",
-                    playtimeMap.size(), steamId, recentPlayCount);
+                    playtimeMap.size(), LogMasks.steamId(steamId), recentPlayCount);
 
             return playtimeMap;
 
         } catch (Exception e) {
-            log.error("Failed to parse playtime response: steamId={}", steamId, e);
+            log.error("Failed to parse playtime response: steamId={}", LogMasks.steamId(steamId), e);
             throw new SteamApiException("Failed to parse playtime data", steamId, e);
         }
     }
@@ -289,7 +290,7 @@ public class SteamApiService {
                     .path("players");
 
             if (players.isMissingNode() || !players.isArray() || players.size() == 0) {
-                log.warn("No player information found: steamId={}", steamId);
+                log.warn("No player information found: steamId={}", LogMasks.steamId(steamId));
                 return new PlayerStatsInfo("Unknown", 0L);
             }
 
@@ -297,33 +298,34 @@ public class SteamApiService {
             String playerName = player.path("personaname").asString("Unknown");
             Long accountCreated = player.path("timecreated").asLong(0L);
 
-            log.info("Retrieved player information successfully: steamId={}, name={}", steamId, playerName);
+            // 닉네임은 개인정보라 로그에 남기지 않는다
+            log.info("Retrieved player information successfully: steamId={}", LogMasks.steamId(steamId));
             return new PlayerStatsInfo(playerName, accountCreated);
 
         } catch (Exception e) {
-            log.error("Failed to parse player statistics response: steamId={}", steamId, e);
+            log.error("Failed to parse player statistics response: steamId={}", LogMasks.steamId(steamId), e);
             throw new SteamApiException("Failed to parse player data", steamId, e);
         }
     }
 
     // Fallback methods
     private List<Long> fallbackOwnedGames(String steamId, Throwable ex) {
-        log.error("Owned games retrieval fallback executed: steamId={}, reason={}", steamId, ex.getMessage());
+        log.error("Owned games retrieval fallback executed: steamId={}, reason={}", LogMasks.steamId(steamId), ex.getMessage());
         return Collections.emptyList();
     }
 
     private List<Long> fallbackRecentGames(String steamId, Throwable ex) {
-        log.error("Recent games retrieval fallback executed: steamId={}, reason={}", steamId, ex.getMessage());
+        log.error("Recent games retrieval fallback executed: steamId={}, reason={}", LogMasks.steamId(steamId), ex.getMessage());
         return Collections.emptyList();
     }
 
     private Map<Long, GamePlaytimeInfo> fallbackPlaytime(String steamId, Throwable ex) {
-        log.error("Playtime retrieval fallback executed: steamId={}, reason={}", steamId, ex.getMessage());
+        log.error("Playtime retrieval fallback executed: steamId={}, reason={}", LogMasks.steamId(steamId), ex.getMessage());
         return Collections.emptyMap();
     }
 
     private PlayerStatsInfo fallbackPlayerStats(String steamId, Throwable ex) {
-        log.error("Player statistics retrieval fallback executed: steamId={}, reason={}", steamId, ex.getMessage());
+        log.error("Player statistics retrieval fallback executed: steamId={}, reason={}", LogMasks.steamId(steamId), ex.getMessage());
         return new PlayerStatsInfo("Unknown", 0L);
     }
 }

@@ -1,0 +1,11 @@
+global:
+  # 서버 한 대 규모에서 그래프 해상도와 저장 용량 사이의 흔한 기본값이다
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: playalike-app
+    # 공개 포트 8888 에는 열지 않은 관리 포트에서만 지표를 가져온다
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["app:8889"]
