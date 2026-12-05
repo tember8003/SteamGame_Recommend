@@ -42,7 +42,7 @@ public class GeminiChatProvider implements ChatCompletionProvider {
     @Autowired
     public GeminiChatProvider(ObjectMapper objectMapper, WebClient.Builder webClientBuilder,
                                @Value("${spring.ai.google.api-key:}") String apiKey,
-                               @Value("${app.gemini.chat-url:https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent}") String chatUrl,
+                               @Value("${app.gemini.chat-url:https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent}") String chatUrl,
                                AiUsageRecorder usage) {
         this.usage = usage;
         this.objectMapper = objectMapper;
