@@ -19,6 +19,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -331,6 +332,95 @@ class GlobalExceptionHandlerTest {
                     assertThat(c.status()).isEqualTo(405);
                     assertThat(c.errorCode()).isEqualTo("METHOD_NOT_ALLOWED");
                 });
+    }
+
+    private List<ILoggingEvent> captureLogs(Runnable action) {
+        Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            action.run();
+        } finally {
+            logger.detachAppender(appender);
+        }
+        return appender.list;
+    }
+
+    // 로그는 Loki 에 오래 남아 Steam ID 를 가리고, 응답의 steamId 는 본인에게 돌려주는 값이라 그대로 둔다
+    @Test
+    void steamApiException_logMasksSteamId_butResponseKeepsIt() {
+        String steamId = "76561198000001234";
+        AtomicReference<ResponseEntity<GlobalExceptionHandler.ErrorResponse>> res = new AtomicReference<>();
+
+        List<ILoggingEvent> events = captureLogs(() -> res.set(handler.handleSteamApiException(
+                new SteamApiException("x", steamId), requestWithRoute("/api/library/{steamId}"))));
+
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0).getFormattedMessage()).doesNotContain(steamId).contains("***1234");
+        assertThat(res.get().getBody().getDetails()).containsEntry("steamId", steamId);
+    }
+
+    @Test
+    void dashboardException_logMasksSteamId_butResponseKeepsIt() {
+        String steamId = "76561198000001234";
+        AtomicReference<ResponseEntity<GlobalExceptionHandler.ErrorResponse>> res = new AtomicReference<>();
+
+        List<ILoggingEvent> events = captureLogs(() -> res.set(handler.handleDashboardException(
+                new DashboardException("x", steamId, DashboardException.ErrorType.DATABASE_ERROR),
+                requestWithRoute("/api/metrics/dashboard"))));
+
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0).getFormattedMessage()).doesNotContain(steamId).contains("***1234");
+        assertThat(res.get().getBody().getDetails()).containsEntry("steamId", steamId);
+    }
+
+    // 검증 실패 메시지의 rejected value 에는 사용자가 쓴 문장 원문이 들어가 Loki 에 14일 남으므로 필드와 제약 이름만 남긴다
+    @Test
+    void validation_logsFieldAndCode_butNotRejectedValue() throws Exception {
+        String marker = "PRIVATEMARKER7Q";
+        SteamGame.recommend.domain.game.dto.TextRequestDTO dto = new SteamGame.recommend.domain.game.dto.TextRequestDTO();
+        dto.setText(marker + "x".repeat(501 - marker.length()));
+        org.springframework.validation.BeanPropertyBindingResult binding =
+                new org.springframework.validation.BeanPropertyBindingResult(dto, "textRequestDTO");
+        try (jakarta.validation.ValidatorFactory factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            new org.springframework.validation.beanvalidation.SpringValidatorAdapter(factory.getValidator())
+                    .validate(dto, binding);
+        }
+        org.springframework.web.bind.MethodArgumentNotValidException e =
+                new org.springframework.web.bind.MethodArgumentNotValidException(
+                        new org.springframework.core.MethodParameter(
+                                GlobalExceptionHandlerTest.class.getDeclaredMethod("validationTarget",
+                                        SteamGame.recommend.domain.game.dto.TextRequestDTO.class), 0),
+                        binding);
+        assertThat(e.getMessage()).contains(marker);
+
+        AtomicReference<ResponseEntity<GlobalExceptionHandler.ErrorResponse>> res = new AtomicReference<>();
+        List<ILoggingEvent> events = captureLogs(() -> res.set(handler.handleValidation(e, requestWithRoute("/api/recommend"))));
+
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0).getFormattedMessage()).doesNotContain(marker).contains("text:Size");
+        assertThat(res.get().getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(res.get().getBody().getMessage()).isEqualTo("Invalid request");
+    }
+
+    // 타입이 틀린 파라미터 메시지에도 입력값이 실리므로 파라미터 이름만 남긴다
+    @Test
+    void validation_typeMismatch_doesNotLogValue() {
+        String marker = "PRIVATEMARKER8Z";
+
+        List<ILoggingEvent> events = captureLogs(() -> handler.handleValidation(
+                new MethodArgumentTypeMismatchException(marker, Long.class, "appid", null,
+                        new NumberFormatException("For input string: \"" + marker + "\"")),
+                requestWithRoute("/api/graph/neighbors")));
+
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0).getFormattedMessage()).doesNotContain(marker)
+                .contains("MethodArgumentTypeMismatchException").contains("appid");
+    }
+
+    @SuppressWarnings("unused")
+    private void validationTarget(SteamGame.recommend.domain.game.dto.TextRequestDTO body) {
     }
 
     // 방화벽 거부 사유는 응답과 기록에 남기지 않고 요청 거절 횟수만 센다

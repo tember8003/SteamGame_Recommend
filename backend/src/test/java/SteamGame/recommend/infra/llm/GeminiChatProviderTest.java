@@ -6,6 +6,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.module.SimpleModule;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,7 +52,9 @@ class GeminiChatProviderTest {
         Optional<String> out = provider.complete(new ChatRequest("sys", "user", "t", Map.of(), 0, 512));
 
         assertThat(out).contains("[\"RPG\"]");
-        assertThat(server.takeRequest().getPath()).contains("key=");
+        RecordedRequest req = server.takeRequest();
+        assertThat(req.getPath()).doesNotContain("key=");
+        assertThat(req.getHeader("x-goog-api-key")).isEqualTo("test-key");
     }
 
     @Test

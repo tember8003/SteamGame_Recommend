@@ -45,6 +45,8 @@ dependencies {
 
 	// Actuator (health 엔드포인트)
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	// Prometheus 가 관리 포트에서 지표를 긁어 가게 한다, 클래스패스에만 있으면 Boot 가 레지스트리를 자동 설정한다
+	runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
 
 	// Resilience4j
 	implementation 'io.github.resilience4j:resilience4j-spring-boot4:2.4.0'

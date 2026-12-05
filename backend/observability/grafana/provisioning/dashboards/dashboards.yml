@@ -1,0 +1,16 @@
+apiVersion: 1
+
+# 컨테이너를 다시 만들어도 같은 대시보드가 보이도록 저장소의 JSON 을 원본으로 삼는다
+providers:
+  - name: playalike
+    orgId: 1
+    folder: Playalike
+    type: file
+    # 화면에서 고친 내용은 재시작 때 JSON 으로 덮이므로 고치려면 파일을 바꿔야 한다
+    allowUiUpdates: false
+    disableDeletion: true
+    # 파일을 바꾸면 재시작 없이 반영되게 주기적으로 다시 읽는다
+    updateIntervalSeconds: 60
+    options:
+      path: /etc/grafana/dashboards
+      foldersFromFilesStructure: false

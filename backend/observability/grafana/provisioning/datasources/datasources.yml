@@ -1,0 +1,18 @@
+apiVersion: 1
+
+# 대시보드 JSON 이 uid 로 데이터 소스를 찾으므로 uid 를 고정하고 화면에서 고치지 못하게 한다
+datasources:
+  - name: Prometheus
+    type: prometheus
+    uid: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+
+  - name: Loki
+    type: loki
+    uid: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false

@@ -1,5 +1,6 @@
 package SteamGame.recommend.exception;
 
+import SteamGame.recommend.infra.utils.LogMasks;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
@@ -107,8 +108,9 @@ public class GlobalExceptionHandler {
     //Steam API exception
     @ExceptionHandler(SteamApiException.class)
     public ResponseEntity<ErrorResponse> handleSteamApiException(SteamApiException e, HttpServletRequest request) {
+        // 로그는 오래 남으므로 Steam ID 를 가린다, 응답 details 의 steamId 는 요청한 본인에게 돌려주는 값이라 그대로 둔다
         log.error("Steam API Error: steamId={}, statusCode={}, message={}",
-                e.getSteamId(), e.getStatusCode(), e.getMessage(), e);
+                LogMasks.steamId(e.getSteamId()), e.getStatusCode(), e.getMessage(), e);
 
         HttpStatus httpStatus = mapSteamApiStatusToHttp(e.getStatusCode());
 
@@ -130,7 +132,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DashboardException.class)
     public ResponseEntity<ErrorResponse> handleDashboardException(DashboardException e, HttpServletRequest request) {
         log.error("Dashboard Error: steamId={}, type={}, message={}",
-                e.getSteamId(), e.getErrorType(), e.getMessage(), e);
+                LogMasks.steamId(e.getSteamId()), e.getErrorType(), e.getMessage(), e);
 
         HttpStatus httpStatus = mapDashboardErrorToHttp(e.getErrorType());
 
@@ -171,7 +173,7 @@ public class GlobalExceptionHandler {
             ConstraintViolationException.class, MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class})
     public ResponseEntity<ErrorResponse> handleValidation(Exception e, HttpServletRequest request) {
-        log.warn("Validation error: {}", e.getMessage());
+        log.warn("Validation error: {}", validationSummary(e));
 
         ErrorResponse errorResponse = ErrorResponse.builder()
                 .errorCode("VALIDATION_ERROR")
@@ -231,6 +233,24 @@ public class GlobalExceptionHandler {
 
         safeRecord(HttpStatus.INTERNAL_SERVER_ERROR.value(), "INTERNAL_SERVER_ERROR", request);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+    }
+
+    // 예외 메시지에는 사용자가 보낸 문장과 Steam ID 원문이 실려 Loki 에 남으므로 필드 이름과 제약 이름만 꺼낸다
+    private String validationSummary(Exception e) {
+        String type = e.getClass().getSimpleName();
+        return switch (e) {
+            case MethodArgumentNotValidException ex -> type + " " + ex.getBindingResult().getFieldErrors().stream()
+                    .map(fe -> fe.getField() + ":" + fe.getCode())
+                    .toList();
+            case ConstraintViolationException ex -> type + " " + (ex.getConstraintViolations() == null ? List.of()
+                    : ex.getConstraintViolations().stream()
+                    .map(v -> v.getPropertyPath() + ":"
+                            + v.getConstraintDescriptor().getAnnotation().annotationType().getSimpleName())
+                    .toList());
+            case MethodArgumentTypeMismatchException ex -> type + " param=" + ex.getName();
+            case MissingServletRequestParameterException ex -> type + " param=" + ex.getParameterName();
+            default -> type;
+        };
     }
 
     // 경로 패턴은 요청 속성에서 읽는다, 없으면 매칭 전이라 다룰 패턴이 없다는 뜻이다

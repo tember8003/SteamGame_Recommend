@@ -50,7 +50,8 @@ class GeminiEmbeddingServiceTest {
         assertThat(v).containsExactly(new float[]{0.1f, 0.2f, 0.3f}, Offset.offset(1e-6f));
         RecordedRequest req = server.takeRequest();
         assertThat(req.getPath()).contains(":embedContent");
-        assertThat(req.getPath()).contains("key=test");
+        assertThat(req.getPath()).doesNotContain("key=");
+        assertThat(req.getHeader("x-goog-api-key")).isEqualTo("test");
     }
 
     @Test

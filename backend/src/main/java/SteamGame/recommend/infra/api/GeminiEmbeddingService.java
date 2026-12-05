@@ -135,7 +135,9 @@ public class GeminiEmbeddingService {
         try {
             String raw = webClient
                     .post()
-                    .uri(props.getBaseUrl() + "/" + pathAndMethod + "?key=" + gemini_api_key)
+                    .uri(props.getBaseUrl() + "/" + pathAndMethod)
+                    // URL 에 키가 있으면 예외 로그와 지표 uri 라벨에 남으므로 헤더로 보낸다
+                    .header("x-goog-api-key", gemini_api_key)
                     .bodyValue(body)
                     .retrieve()
                     .onStatus(HttpStatusCode::isError, resp ->

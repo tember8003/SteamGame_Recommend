@@ -13,6 +13,7 @@ import SteamGame.recommend.domain.feedback.service.FeedbackSuppressionService;
 import SteamGame.recommend.domain.impression.service.ImpressionService;
 import SteamGame.recommend.domain.recommendation.service.MatchService;
 import SteamGame.recommend.domain.recommendation.service.RecommendService;
+import SteamGame.recommend.infra.utils.LogMasks;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -88,6 +89,10 @@ public class RecommendController {
                 logged.stream().map(SteamAppDTO::getSource).toList());
     }
 
+    private static int textLength(TextRequestDTO dto) {
+        return dto.getText() == null ? 0 : dto.getText().length();
+    }
+
     @Operation(summary = "Tag-based random recommendation")
     @ApiResponse(responseCode = "200", description = "Success")
     @PostMapping("/random")
@@ -126,8 +131,9 @@ public class RecommendController {
     @PostMapping("/input")
     public ResponseEntity<RecommendationResultDTO> inputRandomGame(@Valid @RequestBody TextRequestDTO dto) {
         try {
-            log.info("Text input-based recommendation request: text={}, review={}, korean={}, free={}",
-                    dto.getText(), dto.getReview(), dto.getKorean_check(), dto.getFree_check());
+            // 입력 문장은 개인적인 내용일 수 있어 로그에는 길이만 남긴다
+            log.info("Text input-based recommendation request: textLength={}, review={}, korean={}, free={}",
+                    textLength(dto), dto.getReview(), dto.getKorean_check(), dto.getFree_check());
 
             RecommendationResultDTO result = withSuppressionFallback(
                     dto.getClientId(), dto.getExcludeAppids(),
@@ -144,7 +150,7 @@ public class RecommendController {
             return ResponseEntity.ok(result);
 
         } catch (Exception e) {
-            log.error("Text input-based recommendation error: text={}", dto.getText(), e);
+            log.error("Text input-based recommendation error: textLength={}", textLength(dto), e);
             throw e;
         }
     }
@@ -155,7 +161,7 @@ public class RecommendController {
     public ResponseEntity<RecommendationResultDTO> randomGameByProfile(@Valid @RequestBody SteamIdRequestDTO dto) {
         try {
             log.info("Profile-based recommendation request: steamId={}, review={}, korean={}, free={}",
-                    dto.getSteamId(), dto.getReview(), dto.getKorean_check(), dto.getFree_check());
+                    LogMasks.steamId(dto.getSteamId()), dto.getReview(), dto.getKorean_check(), dto.getFree_check());
 
             RecommendationResultDTO result = withSuppressionFallback(
                     dto.getClientId(), dto.getExcludeAppids(),
@@ -167,12 +173,12 @@ public class RecommendController {
                             ex));
 
             log.info("Profile-based recommendation successful: steamId={}, extracted tags={}, found {} games",
-                    dto.getSteamId(), result.getUsedTags(), result.getRecommendedGame().size());
+                    LogMasks.steamId(dto.getSteamId()), result.getUsedTags(), result.getRecommendedGame().size());
             logImpressions(FeedbackContext.PROFILE, dto.getClientId(), dto.getSteamId(), result.getRecommendedGame());
             return ResponseEntity.ok(result);
 
         } catch (Exception e) {
-            log.error("Profile-based recommendation error: steamId={}", dto.getSteamId(), e);
+            log.error("Profile-based recommendation error: steamId={}", LogMasks.steamId(dto.getSteamId()), e);
             throw e;
         }
     }
@@ -183,7 +189,7 @@ public class RecommendController {
     public ResponseEntity<RecommendationResultDTO> randomGameByRecentPlay(@Valid @RequestBody SteamIdRequestDTO dto) {
         try {
             log.info("Recent play-based recommendation request: steamId={}, review={}, korean={}, free={}",
-                    dto.getSteamId(), dto.getReview(), dto.getKorean_check(), dto.getFree_check());
+                    LogMasks.steamId(dto.getSteamId()), dto.getReview(), dto.getKorean_check(), dto.getFree_check());
 
             RecommendationResultDTO result = withSuppressionFallback(
                     dto.getClientId(), dto.getExcludeAppids(),
@@ -195,12 +201,12 @@ public class RecommendController {
                             ex));
 
             log.info("Recent play-based recommendation successful: steamId={}, extracted tags={}, found {} games",
-                    dto.getSteamId(), result.getUsedTags(), result.getRecommendedGame().size());
+                    LogMasks.steamId(dto.getSteamId()), result.getUsedTags(), result.getRecommendedGame().size());
             logImpressions(FeedbackContext.RECENT, dto.getClientId(), dto.getSteamId(), result.getRecommendedGame());
             return ResponseEntity.ok(result);
 
         } catch (Exception e) {
-            log.error("Recent play-based recommendation error: steamId={}", dto.getSteamId(), e);
+            log.error("Recent play-based recommendation error: steamId={}", LogMasks.steamId(dto.getSteamId()), e);
             throw e;
         }
     }

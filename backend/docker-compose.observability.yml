@@ -1,0 +1,89 @@
+# 앱 compose 와 같은 폴더에 있어도 한 프로젝트로 묶여 배포의 up -d 나 orphan 정리에 휘말리지 않게 이름을 고정한다
+name: sgr-observability
+
+services:
+  loki:
+    image: grafana/loki:3.7.11
+    container_name: sgr-loki
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./observability/loki/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki_data:/loki
+    mem_limit: 512m
+
+  alloy:
+    image: grafana/alloy:v1.22.0
+    container_name: sgr-alloy
+    restart: unless-stopped
+    # UI 포트를 열지 않고 읽은 위치는 볼륨에 남겨 재시작 때 로그가 빠지거나 겹치지 않게 한다
+    command: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    environment:
+      # 운영 기본값은 운영 컨테이너 이름, 로컬은 local.env 에서 바꾼다
+      LOG_CONTAINERS: ${LOG_CONTAINERS:-sgr-(app|caddy|postgres)}
+    volumes:
+      - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # :ro 는 소켓 파일만 지킬 뿐 API 는 그대로 쓸 수 있어, 실제 방어는 alloy 가 포트를 열지 않고 설정 외 입력을 받지 않는 데 있다
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    depends_on:
+      - loki
+    mem_limit: 256m
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    container_name: sgr-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    # app:8889 를 긁어야 하는 prometheus 만 앱 네트워크에 붙여 나머지는 앱과 닿지 않게 한다
+    networks:
+      - default
+      - app
+    # 실제 사용량이 40MiB 안팎이라 줄인 몫을 grafana 에 넘겨 전체 상한 합계는 그대로 둔다
+    mem_limit: 384m
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    container_name: sgr-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD 가 필요하다}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      # 시작할 때 카탈로그 플러그인 약 420MB 를 받고 자동 업데이트해 고정한 이미지 버전과 어긋나므로 끈다
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      # 데이터 소스마다 백엔드 프로세스가 떠 256m 상한에 닿으므로 쓰는 prometheus 와 loki 만 남긴다
+      GF_PLUGINS_DISABLE_PLUGINS: cloudwatch,elasticsearch,grafana-postgresql-datasource,grafana-pyroscope-datasource,influxdb,jaeger,mssql,mysql,opentsdb,stackdriver,tempo,zipkin,grafana-azure-monitor-datasource,graphite
+    # 인터넷에 열리지 않게 호스트 루프백에만 묶고 SSH 터널로 본다
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      # 대시보드 JSON 은 데이터 볼륨 밖에 두어 볼륨을 지워도 저장소 파일에서 다시 읽게 한다
+      - ./observability/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - loki
+      - prometheus
+    # 대시보드를 올리고 조회하면 256m 의 85% 를 넘어 OOM 여유가 없어 늘린다
+    mem_limit: 384m
+
+networks:
+  # 앱 compose 가 만든 네트워크라 이 파일에서 만들거나 지우지 않는다, 이름은 로컬과 운영이 달라 환경변수로 받는다
+  app:
+    external: true
+    name: ${APP_NETWORK:?APP_NETWORK 가 필요하다}
+
+volumes:
+  loki_data:
+  alloy_data:
+  prometheus_data:
+  grafana_data:
