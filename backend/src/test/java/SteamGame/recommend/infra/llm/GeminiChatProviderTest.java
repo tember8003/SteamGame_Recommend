@@ -1,6 +1,8 @@
 package SteamGame.recommend.infra.llm;
 
 import SteamGame.recommend.config.StringCleanerSerializer;
+import SteamGame.recommend.domain.ops.AiUsageRecorder;
+import SteamGame.recommend.domain.ops.OpsRepository;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.module.SimpleModule;
@@ -10,12 +12,15 @@ import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.json.JacksonJsonEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -55,6 +60,42 @@ class GeminiChatProviderTest {
         RecordedRequest req = server.takeRequest();
         assertThat(req.getPath()).doesNotContain("key=");
         assertThat(req.getHeader("x-goog-api-key")).isEqualTo("test-key");
+    }
+
+    @Test
+    void defaultChatUrlUsesSupportedModel() {
+        // gemini-2.0-flash 는 Google 에서 꺼져 404 를 돌려주므로, 설정이 없을 때 쓰는 기본 모델을 고정한다
+        new ApplicationContextRunner()
+                .withBean(ObjectMapper.class, ObjectMapper::new)
+                .withBean(WebClient.Builder.class, WebClient::builder)
+                .withBean(AiUsageRecorder.class, () -> AiUsageRecorder.NOOP)
+                .withBean(GeminiChatProvider.class)
+                .run(context -> assertThat((String) ReflectionTestUtils.getField(
+                        context.getBean(GeminiChatProvider.class), "chatUrl"))
+                        .isEqualTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"));
+    }
+
+    @Test
+    void parsesCurrentGenerationResponseWithThoughtSignature() {
+        // 2026-12 운영 키로 gemini-3.5-flash-lite 에 보낸 실제 응답 모양, parts 에 thoughtSignature 가 함께 온다
+        server.enqueue(new MockResponse().addHeader("Content-Type", "application/json").setBody("""
+                {"candidates":[{"content":{"parts":[{"text":"[\\"RPG\\"]","thoughtSignature":"EqQBCqEBAVjVB3vZ"}],"role":"model"},
+                "finishReason":"STOP","index":0}],
+                "usageMetadata":{"promptTokenCount":2,"candidatesTokenCount":1,"totalTokenCount":3,
+                "promptTokensDetails":[{"modality":"TEXT","tokenCount":2}],"serviceTier":"standard"},
+                "modelVersion":"gemini-3.5-flash-lite","responseId":"u2UUa7G_B7HJ0-kP_8PysA8"}
+                """));
+        AtomicLong recorded = new AtomicLong(-1);
+        AiUsageRecorder usage = new AiUsageRecorder((OpsRepository) null) {
+            @Override
+            public void success(String provider, String purpose, long units) {
+                recorded.set(units);
+            }
+        };
+        GeminiChatProvider p = new GeminiChatProvider(objectMapper, WebClient.builder(), "test-key", url, usage);
+
+        assertThat(p.complete(req())).contains("[\"RPG\"]");
+        assertThat(recorded.get()).isEqualTo(3);
     }
 
     @Test
