@@ -2,6 +2,67 @@
 name: sgr-observability
 
 services:
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.13.1
+    container_name: sgr-node-exporter
+    restart: unless-stopped
+    # 호스트 NIC를 측정하되 기존 앱 네트워크의 내부 게이트웨이에서만 수집을 받는다.
+    network_mode: host
+    pid: host
+    command:
+      - --web.listen-address=172.28.0.1:9100
+      - --path.rootfs=/host/root
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --collector.disable-defaults
+      - --collector.cpu
+      - --collector.meminfo
+      - --collector.loadavg
+      - --collector.filesystem
+      - --collector.diskstats
+      - --collector.netdev
+      - --collector.uname
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker|var/lib/containerd)($$|/)
+    # 컨테이너가 아닌 호스트의 proc·sys·파일시스템을 읽는다.
+    volumes:
+      - /:/host/root:ro,rslave
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    cpus: "0.25"
+
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.61.1
+    container_name: sgr-cadvisor
+    restart: unless-stopped
+    cgroup: host
+    command:
+      - --docker_only=true
+      - --enable_metrics=cpu,memory
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.service
+      - --housekeeping_interval=15s
+      - --allow_dynamic_housekeeping=false
+      - --global_housekeeping_interval=15s
+    # Docker 소켓은 읽기 전용 마운트여도 API 호출 권한을 제한하지 않는다.
+    volumes:
+      - /:/rootfs:ro,rslave
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /run/containerd/containerd.sock:/run/containerd/containerd.sock:ro
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: "0.25"
+    # 라벨 전체를 반환하는 기본 HTTP API는 Prometheus만 접근할 수 있게 격리한다.
+    networks:
+      - container-metrics
+
   loki:
     image: grafana/loki:3.7.11
     container_name: sgr-loki
@@ -45,6 +106,7 @@ services:
     networks:
       - default
       - app
+      - container-metrics
     # 실제 사용량이 40MiB 안팎이라 줄인 몫을 grafana 에 넘겨 전체 상한 합계는 그대로 둔다
     mem_limit: 384m
 
@@ -77,6 +139,8 @@ services:
     mem_limit: 384m
 
 networks:
+  container-metrics:
+    internal: true
   # 앱 compose 가 만든 네트워크라 이 파일에서 만들거나 지우지 않는다, 이름은 로컬과 운영이 달라 환경변수로 받는다
   app:
     external: true

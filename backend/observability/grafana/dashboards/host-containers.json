@@ -1,0 +1,85 @@
+{
+  "uid": "host-containers",
+  "title": "서버·컨테이너 자원",
+  "description": "서버 전체와 컨테이너별 자원을 비교한다. CPU 1코어는 코어 하나를 계속 사용하는 양이다. 수집기 설치 이전 데이터는 없으며, 삭제된 컨테이너는 실행했던 시간 범위를 선택해 조회한다.",
+  "schemaVersion": 39,
+  "version": 1,
+  "tags": ["playalike", "host", "containers"],
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {"from": "now-3h", "to": "now"},
+  "links": [{"title": "서비스 응답 시간", "type": "link", "url": "/d/playalike-overview", "includeVars": false, "keepTime": true}],
+  "templating": {
+    "list": [{
+      "name": "container", "label": "컨테이너", "type": "query",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "query": {"query": "query_result(max by (name) (max_over_time(container_last_seen{job=\"playalike-containers\",name!=\"\"}[${__range_s}s])))", "refId": "container-query"},
+      "regex": "/name=\"([^\"]+)\"/",
+      "refresh": 2, "sort": 1, "multi": true, "includeAll": true, "allValue": ".*",
+      "current": {"text": "All", "value": "$__all"}
+    }]
+  },
+  "panels": [
+    {
+      "id": 1, "title": "서버 CPU 사용률", "type": "timeseries", "gridPos": {"x": 0, "y": 0, "w": 12, "h": 7},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}},
+      "targets": [{"refId": "A", "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{job=\"playalike-node\",mode=\"idle\"}[$__rate_interval])))", "legendFormat": "서버 CPU"}]
+    },
+    {
+      "id": 2, "title": "서버 메모리 사용량·총량", "type": "timeseries", "gridPos": {"x": 12, "y": 0, "w": 12, "h": 7},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "bytes", "min": 0}},
+      "targets": [
+        {"refId": "A", "expr": "node_memory_MemTotal_bytes{job=\"playalike-node\"} - node_memory_MemAvailable_bytes{job=\"playalike-node\"}", "legendFormat": "사용량 (가용 메모리 기준)"},
+        {"refId": "B", "expr": "node_memory_MemTotal_bytes{job=\"playalike-node\"}", "legendFormat": "총 메모리"}
+      ]
+    },
+    {
+      "id": 3, "title": "CPU 코어 수", "type": "stat", "gridPos": {"x": 0, "y": 7, "w": 4, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "none"}},
+      "targets": [{"refId": "A", "expr": "count(node_cpu_seconds_total{job=\"playalike-node\",mode=\"idle\"})"}]
+    },
+    {
+      "id": 4, "title": "가용 메모리", "type": "stat", "gridPos": {"x": 4, "y": 7, "w": 4, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "bytes"}},
+      "targets": [{"refId": "A", "expr": "node_memory_MemAvailable_bytes{job=\"playalike-node\"}"}]
+    },
+    {
+      "id": 5, "title": "루트 디스크 사용률", "type": "stat", "gridPos": {"x": 8, "y": 7, "w": 4, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}},
+      "targets": [{"refId": "A", "expr": "100 * (1 - node_filesystem_avail_bytes{job=\"playalike-node\",mountpoint=\"/\",fstype!~\"tmpfs|overlay\"} / node_filesystem_size_bytes{job=\"playalike-node\",mountpoint=\"/\",fstype!~\"tmpfs|overlay\"})"}]
+    },
+    {
+      "id": 6, "title": "수집 대상 상태 (1=정상)", "type": "stat", "gridPos": {"x": 12, "y": 7, "w": 12, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "none", "min": 0, "max": 1}},
+      "targets": [{"refId": "A", "expr": "up{job=~\"playalike-node|playalike-containers\"}", "legendFormat": "{{job}}"}]
+    },
+    {
+      "id": 7, "title": "디스크 읽기·쓰기", "type": "timeseries", "gridPos": {"x": 0, "y": 11, "w": 12, "h": 7},
+      "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "Bps", "min": 0}},
+      "targets": [
+        {"refId": "A", "expr": "rate(node_disk_read_bytes_total{job=\"playalike-node\",device!~\"loop.*|ram.*\"}[$__rate_interval])", "legendFormat": "{{device}} 읽기"},
+        {"refId": "B", "expr": "rate(node_disk_written_bytes_total{job=\"playalike-node\",device!~\"loop.*|ram.*\"}[$__rate_interval])", "legendFormat": "{{device}} 쓰기"}
+      ]
+    },
+    {
+      "id": 8, "title": "서버 네트워크 (물리·가상 NIC)", "type": "timeseries", "gridPos": {"x": 12, "y": 11, "w": 12, "h": 7},
+      "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "Bps", "min": 0}},
+      "targets": [
+        {"refId": "A", "expr": "rate(node_network_receive_bytes_total{job=\"playalike-node\",device!~\"lo|veth.*|br-.*|docker.*\"}[$__rate_interval])", "legendFormat": "{{device}} 수신"},
+        {"refId": "B", "expr": "rate(node_network_transmit_bytes_total{job=\"playalike-node\",device!~\"lo|veth.*|br-.*|docker.*\"}[$__rate_interval])", "legendFormat": "{{device}} 송신"}
+      ]
+    },
+    {
+      "id": 9, "title": "컨테이너 CPU 사용량 (코어)", "description": "1.0은 코어 하나를 계속 사용하는 양이다. 삭제된 컨테이너는 실행했던 시간 범위로 조회한다.", "type": "timeseries", "gridPos": {"x": 0, "y": 18, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "none", "min": 0}},
+      "targets": [{"refId": "A", "expr": "sum by (name) (rate(container_cpu_usage_seconds_total{job=\"playalike-containers\",name=~\"${container}\"}[$__rate_interval]))", "legendFormat": "{{name}}"}]
+    },
+    {
+      "id": 10, "title": "컨테이너 메모리 (working set)", "description": "working set은 쉽게 회수할 수 있는 비활성 파일 캐시를 뺀 메모리 추정치이며 JVM 힙과는 다르다.", "type": "timeseries", "gridPos": {"x": 12, "y": 18, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "bytes", "min": 0}},
+      "targets": [{"refId": "A", "expr": "max by (name) (container_memory_working_set_bytes{job=\"playalike-containers\",name=~\"${container}\"})", "legendFormat": "{{name}}"}]
+    }
+  ]
+}
