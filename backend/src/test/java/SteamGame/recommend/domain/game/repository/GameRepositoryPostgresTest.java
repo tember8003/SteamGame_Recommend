@@ -68,6 +68,72 @@ class GameRepositoryPostgresTest extends PostgresTestBase {
         assertThat(result).extracting(Game::getAppid).contains(10L);
     }
 
+    private static final List<String> TEN_TAGS = List.of("Co-op", "Survival", "Cute", "Open World", "Crafting",
+            "Building", "Exploration", "Pixel Graphics", "Sandbox", "Indie");
+
+    @Test
+    void tagOverlap_ranksMoreSharedTagsFirst() {
+        Tag coop = persistTag("Co-op");
+        Tag survival = persistTag("Survival");
+        Tag cute = persistTag("Cute");
+        Tag racing = persistTag("Racing");
+        Game three = persistGame(30L, "Three Shared", false, false);
+        link(three, coop, 10);
+        link(three, survival, 10);
+        link(three, cute, 10);
+        Game two = persistGame(31L, "Two Shared", false, false);
+        link(two, coop, 10);
+        link(two, survival, 10);
+        persistReview(30L, 100);
+        persistReview(31L, 100);
+        // 겹침이 1개인 게임을 여럿 두어 정렬이 빠지면 앞 두 자리가 우연히 맞을 확률을 1/42 로 낮춘다
+        for (long appid = 33L; appid <= 37L; appid++) {
+            Game one = persistGame(appid, "One Shared " + appid, false, false);
+            link(one, coop, 10);
+            persistReview(appid, 100);
+        }
+        Game none = persistGame(32L, "None Shared", false, false);
+        link(none, racing, 10);
+        persistReview(32L, 100);
+        em.flush();
+
+        List<Game> result = gameRepository.findGamesByTagOverlap(TEN_TAGS, 50, null, null, List.of(-1L));
+
+        assertThat(result).extracting(Game::getAppid).startsWith(30L, 31L).hasSize(7).doesNotContain(32L);
+    }
+
+    @Test
+    void tagOverlap_respectsExcludeAppidsAndKoreanFilter() {
+        Tag coop = persistTag("Co-op");
+        Game korean = persistGame(40L, "Korean", true, false);
+        Game english = persistGame(41L, "English Only", false, false);
+        Game excluded = persistGame(42L, "Excluded", true, false);
+        link(korean, coop, 10);
+        link(english, coop, 10);
+        link(excluded, coop, 10);
+        persistReview(40L, 100);
+        persistReview(41L, 100);
+        persistReview(42L, 100);
+        em.flush();
+
+        List<Game> result = gameRepository.findGamesByTagOverlap(TEN_TAGS, 50, true, null, List.of(42L));
+
+        assertThat(result).extracting(Game::getAppid).contains(40L).doesNotContain(41L, 42L);
+    }
+
+    @Test
+    void tagOverlap_worksWithSentinelExcludeList() {
+        Tag coop = persistTag("Co-op");
+        Game g = persistGame(50L, "Coop Game", false, false);
+        link(g, coop, 10);
+        persistReview(50L, 100);
+        em.flush();
+
+        List<Game> result = gameRepository.findGamesByTagOverlap(List.of("Co-op"), 50, null, null, List.of(-1L));
+
+        assertThat(result).extracting(Game::getAppid).contains(50L);
+    }
+
     @Test
     void gameTagVotes_arePersistedAndReadable() {
         Game g = persistGame(20L, "Slay the Spire", false, false);

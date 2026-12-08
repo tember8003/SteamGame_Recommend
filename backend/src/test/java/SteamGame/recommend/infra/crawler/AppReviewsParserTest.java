@@ -35,7 +35,7 @@ class AppReviewsParserTest {
         assertThat(d.negativeText()).isEqualTo("terrible");
     }
 
-    // 2026-11-23 실제 GetAppReviews 응답(appid 570)을 줄인 자료, 리뷰어 steamid 는 지웠다
+    // 실제 GetAppReviews 응답을 줄인 자료, 리뷰어 steamid 는 지웠다
     // 손으로 만든 자료만으로는 필드 이름이나 감싸는 모양이 실제와 다른 것을 못 잡는다
     @Test
     void parsesRealResponseFixture() throws Exception {
@@ -82,7 +82,7 @@ class AppReviewsParserTest {
         assertThat(d.negativeText()).isNull();
     }
 
-    // 비어 있음은 응답 이상이다, 2026-10 폐기된 상점 주소가 상점 첫 화면 HTML 로 넘어가 조용히 "리뷰 없음"으로 처리된 적이 있다
+    // 비어 있음은 응답 이상이다, 폐기된 상점 주소처럼 HTML 이 오면 조용히 "리뷰 없음"으로 처리될 수 있다
     @Test
     void htmlBlankOrUnexpectedShape_yieldsEmpty() {
         assertThat(parser.parse(1L, "<!DOCTYPE html><html><head></head></html>", 2000)).isEmpty();

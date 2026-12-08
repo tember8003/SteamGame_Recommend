@@ -150,10 +150,12 @@ public class RecommendServiceImpl implements RecommendService {
         if (tags == null || tags.isEmpty()) {
             tags = geminiApiService.getGeminiTags(input);
             if (tags.isEmpty()) {
+                // 추출 실패는 일시적일 수 있어 기본 태그를 캐시하면 같은 문장이 6시간 동안 기본 태그로만 답함
                 log.warn("Failed to extract tags. Using default tags instead.");
                 tags = new ArrayList<>(FALLBACK_TAGS);
+            } else {
+                cacheService.cacheTags(shaInput, tags);
             }
-            cacheService.cacheTags(shaInput, tags);
         }
 
         // 벡터 랭킹 우선: 입력 문장을 직접 임베딩(태그 추출 손실 우회), 재추천 대비 캐시
@@ -176,15 +178,15 @@ public class RecommendServiceImpl implements RecommendService {
                 ranked = topUp(ranked, picked -> {
                     Set<Long> ex = new HashSet<>(picked);
                     if (excludeAppids != null) ex.addAll(excludeAppids);
-                    return gameService.findNonDuplicate(finalTags.toArray(new String[0]),
-                            review, koreanCheck, freeCheck, false, null, ex);
+                    return gameService.findByTagOverlap(finalTags.toArray(new String[0]),
+                            review, koreanCheck, freeCheck, ex);
                 });
                 return new RecommendationResultDTO(tags, ranked, gameService.ResponseList(ranked));
             }
         }
 
-        // 폴백: 태그 매칭
-        List<SteamAppDTO> game = gameService.findNonDuplicate(tags.toArray(new String[0]), review, koreanCheck, freeCheck, false, null, excludeAppids);
+        // 폴백: 태그가 최대 10개라 모두 가진 게임은 거의 없어서 많이 겹치는 순으로 찾음
+        List<SteamAppDTO> game = gameService.findByTagOverlap(tags.toArray(new String[0]), review, koreanCheck, freeCheck, excludeAppids);
         return new RecommendationResultDTO(tags, game, gameService.ResponseList(game));
     }
 

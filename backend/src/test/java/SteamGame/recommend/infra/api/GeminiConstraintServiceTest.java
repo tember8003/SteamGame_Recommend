@@ -118,6 +118,17 @@ class GeminiConstraintServiceTest {
     }
 
     @Test
+    void excludeTagsIgnoreCaseAndDeduplicate() {
+        when(router.complete(any())).thenReturn(Optional.of(
+                "{\"players\":null,\"budgetUsd\":null,\"needsCoop\":null,\"moodText\":null,\"excludeTags\":[\"horror\",\"co-op\",\"Horror\"]}"
+        ));
+
+        ParsedConstraints pc = service.parseConstraints("공포랑 협동 빼줘");
+
+        assertThat(pc.excludeTags()).containsExactly("Horror", "Co-op");
+    }
+
+    @Test
     void wrongTypedFieldsAreAbsorbedToNullInsteadOfCoerced() {
         when(router.complete(any())).thenReturn(Optional.of(
                 "{\"players\":\"three\",\"budgetUsd\":\"twenty\",\"needsCoop\":\"yes\",\"moodText\":null,\"excludeTags\":[]}"

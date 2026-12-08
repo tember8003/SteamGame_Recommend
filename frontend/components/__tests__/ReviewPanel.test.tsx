@@ -25,7 +25,7 @@ describe("ReviewPanel", () => {
     expect(container.textContent).not.toMatch(/\dh\b/);
   });
 
-  // Steam 리뷰 원문에는 서식 태그(BBCode)가 섞여 온다, 2026-12-03 랜덤 추천에서 [b]...[/b] 가 그대로 보였다
+  // Steam 리뷰 원문에는 서식 태그(BBCode)가 섞여 와서 지우지 않으면 [b]...[/b] 가 그대로 보인다
   const TEXT_OPTS = { showHeader: false, showRatingBar: false, showReviewText: true };
 
   it("리뷰 원문의 Steam 서식 태그를 지우고 글자만 보여 준다", () => {

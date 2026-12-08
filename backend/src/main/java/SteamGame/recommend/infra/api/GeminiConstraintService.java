@@ -14,7 +14,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 /**
  * 자연어 한 줄을 채팅 라우터로 파싱해 구조화 제약(ParsedConstraints)으로 변환한다
@@ -24,21 +23,10 @@ import java.util.stream.Collectors;
 @Service
 public class GeminiConstraintService {
 
-    // getGeminiTags 와 동일한 태그 리스트, excludeTags 는 이 목록 안에서만 고르도록 프롬프트에 그대로 노출함
-    private static final List<String> TAG_LIST = List.of(
-            "2D", "3D", "RPG", "Action", "Roguelike", "Adventure", "Casual", "Indie", "Strategy", "Simulation",
-            "Multiplayer", "Singleplayer", "Co-op", "Early Access", "Open World", "Story Rich", "Puzzle", "Platformer",
-            "Shooter", "FPS", "Third Person", "VR", "Fantasy", "Sci-fi", "Horror", "Survival", "Anime", "Visual Novel",
-            "Pixel Graphics", "Turn-Based", "Card Game", "Sandbox", "Building", "Crafting", "Mystery", "Comedy", "Dark",
-            "Gore", "Violent", "Cute", "Psychological Horror", "Detective", "Zombies", "Online Co-Op", "Hack and Slash",
-            "Fighting", "Beat 'em up", "Bullet Hell", "Side Scroller", "Roguelike", "Roguelite", "Action RPG",
-            "Action-Adventure", "MMO", "JRPG", "Dungeon Crawler", "Match 3", "Sports", "Racing", "First-Person",
-            "Third-Person Shooter", "Rhythm", "Music", "Management", "Clicker", "Tactical", "Stealth", "Exploration"
-    );
+    // excludeTags 는 태그 추출과 같은 목록 안에서만 고르도록 프롬프트에 그대로 노출함
+    private static final List<String> TAG_LIST = SteamTagCatalog.TAGS;
 
-    private static final String TAG_LIST_TEXT = "[" + TAG_LIST.stream()
-            .map(t -> "\"" + t + "\"")
-            .collect(Collectors.joining(", ")) + "]";
+    private static final String TAG_LIST_TEXT = SteamTagCatalog.TAGS_JSON;
 
     // Groq strict 모드 요구사항을 따름, 모든 프로퍼티는 required 에 포함하고 additionalProperties 는 false 로 고정함
     // nullable 값은 type 을 union([타입, "null"]) 으로 표현함
@@ -149,18 +137,18 @@ public class GeminiConstraintService {
         return (v.isMissingNode() || v.isNull()) ? null : v.asString();
     }
 
-    // 태그 리스트에 없는 값은 환각으로 보고 걸러내며, 필드 자체가 없으면 null 로 둔다
+    // 태그 추출과 같은 규칙으로 목록 밖 값은 버리고 대소문자를 목록 값으로 맞춘다, 필드 자체가 없으면 null 로 둔다
     private List<String> asExcludeTagsOrNull(JsonNode node, String field) {
         JsonNode v = node.path(field);
         if (v.isMissingNode() || v.isNull() || !v.isArray()) {
             return null;
         }
-        List<String> tags = new ArrayList<>();
+        List<String> raw = new ArrayList<>();
         for (JsonNode item : v) {
-            if (item.isString() && TAG_LIST.contains(item.asString())) {
-                tags.add(item.asString());
+            if (item.isString()) {
+                raw.add(item.asString());
             }
         }
-        return tags;
+        return SteamTagCatalog.sanitize(raw, TAG_LIST.size());
     }
 }

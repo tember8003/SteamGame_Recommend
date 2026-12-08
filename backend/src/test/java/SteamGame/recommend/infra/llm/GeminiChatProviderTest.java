@@ -77,7 +77,7 @@ class GeminiChatProviderTest {
 
     @Test
     void parsesCurrentGenerationResponseWithThoughtSignature() {
-        // 2026-12 운영 키로 gemini-3.5-flash-lite 에 보낸 실제 응답 모양, parts 에 thoughtSignature 가 함께 온다
+        // 운영 키로 gemini-3.5-flash-lite 에 보낸 실제 응답 모양, parts 에 thoughtSignature 가 함께 온다
         server.enqueue(new MockResponse().addHeader("Content-Type", "application/json").setBody("""
                 {"candidates":[{"content":{"parts":[{"text":"[\\"RPG\\"]","thoughtSignature":"EqQBCqEBAVjVB3vZ"}],"role":"model"},
                 "finishReason":"STOP","index":0}],

@@ -89,9 +89,9 @@ public class SteamWebApiClient {
                 .toUri();
     }
 
-    // 상점의 appreviews 주소는 2026-10 하순에 폐기돼 상점 첫 화면으로 넘어가므로 Web API 리뷰 서비스를 부름
+    // 상점의 appreviews 주소는 폐기돼 상점 첫 화면으로 넘어가므로 Web API 리뷰 서비스를 부름
     // 예전 요청(filter=all, purchase_type=all, language=english)과 같은 기준이 되게 도움순, 구매 경로 전체로 맞춤
-    // 도움순은 최근 30일 안에서 고르고 없으면 기간을 넓힘(day_range_used), languages 를 비우면 영어만 옴(2026-11-23 실제 응답으로 확인)
+    // 도움순은 최근 30일 안에서 고르고 없으면 기간을 넓힘(day_range_used), languages 를 비우면 영어만 옴
     // 성공 여부는 본문의 success 가 아니라 HTTP 상태로 판단함
     public String fetchAppReviews(long appid) {
         ObjectNode input = objectMapper.createObjectNode();

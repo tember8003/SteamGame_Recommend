@@ -26,7 +26,7 @@ class GenreProfilerTest {
     private static final LibraryContent REAL = new LibraryContentLoader(new ObjectMapper()).content();
     private static final LibraryContent FIXTURE = LibraryFixtures.validContent();
 
-    // 2026-11-02 운영 DB에서 읽은 실제 득표수 (장르 판단에 관계있는 태그 위주)
+    // 운영 DB에서 읽은 실제 득표수 (장르 판단에 관계있는 태그 위주)
     private static final Map<Long, Map<String, Integer>> REAL_VOTES = Map.ofEntries(
             Map.entry(105600L, votes("Open World Survival Craft", 906, "Sandbox", 890, "Survival", 713,
                     "Adventure", 640, "Crafting", 587, "Building", 561, "Exploration", 498, "Open World", 427)),
@@ -47,9 +47,9 @@ class GenreProfilerTest {
             Map.entry(1174180L, votes("Open World", 1046, "Story Rich", 837, "Adventure", 697, "Shooter", 495)),
             Map.entry(264710L, votes("Open World Survival Craft", 817, "Survival", 814, "Horror", 745,
                     "Open World", 677, "Exploration", 666, "Crafting", 559, "Base Building", 550)),
-            // PUBG의 Survival, Shooter는 2026-11-04 운영 DB 값이다, Battle Royale은 상점 페이지 순서대로 Shooter보다 작게 둔 값이다
+            // PUBG의 Survival, Shooter는 운영 DB 값이다, Battle Royale은 상점 페이지 순서대로 Shooter보다 작게 둔 값이다
             Map.entry(578080L, votes("Survival", 1282, "Shooter", 1106, "Battle Royale", 950)),
-            // Road to Vostok의 Survival, FPS는 2026-11-04 운영 DB 값이다, Extraction Shooter는 같은 조회에서 FPS보다 작게 나와 그보다 작게 둔 값이다
+            // Road to Vostok의 Survival, FPS는 운영 DB 값이다, Extraction Shooter는 같은 조회에서 FPS보다 작게 나와 그보다 작게 둔 값이다
             Map.entry(1963610L, votes("Survival", 923, "FPS", 771, "Extraction Shooter", 700)));
 
     private static Map<String, Integer> votes(Object... pairs) {

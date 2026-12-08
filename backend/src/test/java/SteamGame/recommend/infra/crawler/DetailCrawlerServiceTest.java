@@ -160,7 +160,7 @@ class DetailCrawlerServiceTest {
                 eq("withText=1 noText=1 malformed=1 failed=0"), eq(42L));
     }
 
-    // 2026-10 상점 주소 폐기 때처럼 모든 응답이 HTML 이면 첫 실행의 crawl_log 가 FAILED 로 남아야 한다
+    // 상점 주소가 폐기됐을 때처럼 모든 응답이 HTML 이면 첫 실행의 crawl_log 가 FAILED 로 남아야 한다
     @Test
     void crawlLog_noteStartsWithFailed_whenRunIsBroken() {
         when(jdbc.queryForObject(anyString(), eq(Long.class), any())).thenReturn(42L);
