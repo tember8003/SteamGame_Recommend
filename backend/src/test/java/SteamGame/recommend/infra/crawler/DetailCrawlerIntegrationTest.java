@@ -23,7 +23,7 @@ class DetailCrawlerIntegrationTest extends PostgresTestBase {
 
     static MockWebServer server;
     static final long APPID = 570L;
-    // true 면 2026-10 폐기된 상점 주소처럼 모든 요청에 HTML 을 돌려준다
+    // true 면 폐기된 상점 주소처럼 모든 요청에 HTML 을 돌려준다
     static volatile boolean htmlMode = false;
 
     @BeforeAll
