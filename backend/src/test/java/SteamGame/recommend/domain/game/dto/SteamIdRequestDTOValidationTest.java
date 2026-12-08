@@ -27,7 +27,8 @@ class SteamIdRequestDTOValidationTest {
             "7656119800000123",
             "765611980000012345",
             "7656119800000123a",
-            " 76561198000001234"
+            " 76561198000001234",
+            "00000000000000000"
     })
     void rejectsAnythingButSeventeenDigits(String steamId) {
         assertThat(validate(steamId))

@@ -13,7 +13,8 @@ import java.util.Set;
 public class SteamIdRequestDTO {
     // 형식이 틀린 ID 가 SteamApiService 까지 가면 steamApi 서킷이 실패로 세어 다른 사용자 요청까지 막히므로 여기서 400 으로 끊음
     @NotBlank
-    @Pattern(regexp = "\\d{17}")
+    // 개인 계정 SteamID64 는 7656 으로 시작함(프론트 lib/steamId.ts 하한과 맞춤)
+    @Pattern(regexp = "7656\\d{13}")
     private String steamId;
     private int review;
     private Boolean korean_check;
