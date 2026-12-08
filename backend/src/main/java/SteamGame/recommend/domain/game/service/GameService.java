@@ -85,6 +85,35 @@ public class GameService {
         }
     }
 
+    // 비면 404 로 끝내는 약속은 findNonDuplicate 와 같아서 topUp 의 예외 처리를 그대로 탄다
+    @Transactional(readOnly = true)
+    public List<SteamAppDTO> findByTagOverlap(String[] tags,
+                                              int review,
+                                              Boolean koreanCheck,
+                                              Boolean freeCheck,
+                                              Set<Long> excludeAppids) {
+        // 빈 태그로 쿼리하면 IN () 문법 오류가 500 으로 나가고 topUp 의 404 처리도 못 탐
+        if (tags == null || tags.length == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No new games match your preferences");
+        }
+        // NOT IN 목록에 NULL 이 섞이면 모든 행이 걸러지므로 뺌
+        List<Long> exclude = excludeAppids == null ? new ArrayList<>()
+                : excludeAppids.stream().filter(Objects::nonNull).collect(Collectors.toCollection(ArrayList::new));
+        if (exclude.isEmpty()) {
+            exclude = List.of(-1L);
+        }
+        List<SteamAppDTO> appList = gameRepository.findGamesByTagOverlap(
+                        Arrays.asList(tags), review, koreanCheck, freeCheck, exclude)
+                .stream()
+                .limit(4)
+                .map(GameMapper::convertToSteamDTO)
+                .toList();
+        if (appList.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No new games match your preferences");
+        }
+        return appList;
+    }
+
     // 임베딩 코사인 최근접 상위 poolK 후보를 뽑아 need 개를 균일 샘플. 임베딩된 후보가 없으면 빈 리스트(호출부가 폴백)
     @Transactional(readOnly = true)
     public List<SteamAppDTO> findNearestSampled(float[] qvec,

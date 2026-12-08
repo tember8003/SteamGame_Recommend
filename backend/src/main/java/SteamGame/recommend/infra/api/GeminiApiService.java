@@ -29,6 +29,9 @@ public class GeminiApiService {
             "additionalProperties", false
     );
 
+    // 자세한 요청의 의도를 빠짐없이 담으려는 상한, 짧은 요청에 개수를 채우지 않게 하는 것은 프롬프트가 맡음
+    public static final int MAX_TAGS = 10;
+
     private final ObjectMapper objectMapper;
     private final ChatCompletionRouter router;
 
@@ -65,7 +68,7 @@ public class GeminiApiService {
                     }
                 }
             }
-            return tags.stream().limit(5).toList();
+            return SteamTagCatalog.sanitize(tags, MAX_TAGS);
         } catch (Exception e) {
             log.error("Gemini Tag parsing failed", e);
         }
@@ -94,14 +97,14 @@ public class GeminiApiService {
 
     private String buildPrompt(String input) {
         return """
-        Analyze the following sentence and extract up to 5 related tags from the tag list below. Output a single JSON object of the form {"tags": ["Tag1", "Tag2"]}, output nothing else (no markdown fence). When the sentence is in Korean, map Korean genre words to the closest English tag (e.g. 공포=Horror, 호러=Horror, 협동=Co-op, 좀비=Zombies, 로그라이크=Roguelike, 액션=Action, 생존=Survival).
+        Analyze the following sentence and extract up to 10 related tags from the tag list below. Include only as many tags as the sentence clearly supports; do not add tags just to reach 10. Output a single JSON object of the form {"tags": ["Tag1", "Tag2"]}, output nothing else (no markdown fence). When the sentence is in Korean, map Korean genre words to the closest English tag (e.g. 공포=Horror, 호러=Horror, 협동=Co-op, 좀비=Zombies, 로그라이크=Roguelike, 액션=Action, 생존=Survival).
 
         Tag list:
-        ["2D", "3D", "RPG", "Action", "Roguelike", "Adventure", "Casual", "Indie", "Strategy", "Simulation", "Multiplayer", "Singleplayer", "Co-op", "Early Access", "Open World", "Story Rich", "Puzzle", "Platformer", "Shooter", "FPS", "Third Person", "VR", "Fantasy", "Sci-fi", "Horror", "Survival", "Anime", "Visual Novel", "Pixel Graphics", "Turn-Based", "Card Game", "Sandbox", "Building", "Crafting", "Mystery", "Comedy", "Dark", "Gore", "Violent", "Cute", "Psychological Horror", "Detective", "Zombies", "Online Co-Op", "Hack and Slash", "Fighting", "Beat 'em up", "Bullet Hell", "Side Scroller", "Roguelike", "Roguelite", "Action RPG", "Action-Adventure", "MMO", "JRPG", "Dungeon Crawler", "Match 3", "Sports", "Racing", "First-Person", "Third-Person Shooter", "Rhythm", "Music", "Management", "Clicker", "Tactical", "Stealth", "Exploration"]
+        %s
 
         Example 1:
         Input sentence: Games like League of Legends
-        Output: {"tags": ["MOBA", "Multiplayer", "Real-Time"]}
+        Output: {"tags": ["Multiplayer", "Strategy", "Action"]}
 
         Example 2:
         Input sentence: Recommend roguelike games that I can enjoy with friends
@@ -116,13 +119,17 @@ public class GeminiApiService {
         Output: {"tags": ["Pixel Graphics", "Roguelike", "Singleplayer"]}
 
         Example 5:
+        Input sentence: Cozy farming sim where I build a house, craft tools and explore with a friend online, cute pixel art
+        Output: {"tags": ["Simulation", "Building", "Crafting", "Exploration", "Online Co-Op", "Cute", "Pixel Graphics"]}
+
+        Example 6:
         Input sentence: Challenging games I can play all night with friends
-        Output: {"tags": ["Co-op", "Roguelike", "Difficult"]}
+        Output: {"tags": ["Co-op", "Multiplayer", "Roguelike"]}
 
         Extract tags from the Steam tag list in this manner and output them.
 
         Input sentence: %s
         Output:
-        """.formatted(input);
+        """.formatted(SteamTagCatalog.TAGS_JSON, input);
     }
 }
