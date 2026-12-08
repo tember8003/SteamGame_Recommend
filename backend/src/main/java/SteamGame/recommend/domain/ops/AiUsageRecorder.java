@@ -19,6 +19,7 @@ public class AiUsageRecorder {
     public static final String GROQ = "groq";
     public static final String GEMINI = "gemini";
     public static final String GEMINI_EMBED = "gemini-embed";
+    public static final String CLAUDE = "claude";
 
     // 테스트나 기록이 필요 없는 생성 경로에서 쓰는 빈 기록기
     public static final AiUsageRecorder NOOP = new AiUsageRecorder(null, Clock.systemUTC());
@@ -37,7 +38,7 @@ public class AiUsageRecorder {
     }
 
     public void success(String provider, String purpose, long units) {
-        record(provider, purpose, "ok", units);
+        record(provider, purpose, AiOutcome.OK, units);
     }
 
     public void failure(String provider, String purpose, Throwable error) {
@@ -46,7 +47,7 @@ public class AiUsageRecorder {
 
     // 서킷이 열려 요청을 보내지 않은 경우, 한도는 깎지 않지만 대체 경로로 넘어간 횟수를 보려고 남긴다
     public void circuitOpen(String provider, String purpose) {
-        record(provider, purpose, "circuit_open", 0);
+        record(provider, purpose, AiOutcome.CIRCUIT_OPEN, 0);
     }
 
     public void record(String provider, String purpose, String outcome, long units) {
@@ -64,22 +65,22 @@ public class AiUsageRecorder {
     public static String outcomeOf(Throwable error) {
         for (Throwable t = error; t != null; t = t.getCause()) {
             if (t instanceof CallNotPermittedException) {
-                return "circuit_open";
+                return AiOutcome.CIRCUIT_OPEN;
             }
             if (t instanceof TimeoutException) {
-                return "timeout";
+                return AiOutcome.TIMEOUT;
             }
             Integer status = statusOf(t);
             if (status != null) {
-                if (status == 429) return "rate_limited";
-                if (status >= 500) return "server_error";
-                return "client_error";
+                if (status == 429) return AiOutcome.RATE_LIMITED;
+                if (status >= 500) return AiOutcome.SERVER_ERROR;
+                return AiOutcome.CLIENT_ERROR;
             }
             if (t.getCause() == t) {
                 break;
             }
         }
-        return "error";
+        return AiOutcome.ERROR;
     }
 
     private static Integer statusOf(Throwable t) {

@@ -52,6 +52,16 @@ public class GeminiChatProvider implements ChatCompletionProvider {
     }
 
     @Override
+    public String id() {
+        return AiUsageRecorder.GEMINI;
+    }
+
+    @Override
+    public long timeoutMs() {
+        return TIMEOUT.toMillis();
+    }
+
+    @Override
     public boolean isEnabled() {
         return apiKey != null && !apiKey.isBlank();
     }

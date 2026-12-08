@@ -54,6 +54,23 @@ class OpsRepositoryTest extends PostgresTestBase {
         assertThat(repo.aiCalls(H10, H10.plusSeconds(3600))).isEqualTo(2);
     }
 
+    // 요청을 보내지 않았거나 이미 센 호출을 다시 남긴 기록은 한도 판정과 호출 수에 넣지 않는다
+    @Test
+    void aiCalls_excludeOutcomesThatAreNotCalls() {
+        repo.addAiUsage(H10, "groq", "tags", "ok", 100);
+        repo.addAiUsage(H10, "groq", "tags", "invalid", 0);
+        repo.addAiUsage(H10, "groq", "tags", "unusable", 0);
+        repo.addAiUsage(H10, "groq", "tags", "circuit_open", 0);
+        repo.addAiUsage(H10, "claude", "tags", "busy", 0);
+        repo.addAiUsage(H10, "claude", "tags", "quota", 0);
+        repo.addAiUsage(H10, "claude", "tags", "quota_error", 0);
+        repo.addAiUsage(H10, "claude", "tags", "ok", 1850);
+
+        assertThat(repo.aiCallsByProvider(H10)).containsExactly(
+                java.util.Map.entry("claude", 1L), java.util.Map.entry("groq", 2L));
+        assertThat(repo.aiCalls(H10, H10.plusSeconds(3600))).isEqualTo(3);
+    }
+
     @Test
     void rejects_todayAndWeek_andBlockedCountsOnly403And429() {
         repo.addReject(H10.minusSeconds(86400 * 2), "/api/recommend/input", 429);

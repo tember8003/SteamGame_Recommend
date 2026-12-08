@@ -60,7 +60,7 @@ export const sourceLabel = (source: string) => labelOr(SOURCE_LABEL, source);
 // AI 사용량 이름표다, 값은 백엔드 AiUsageRecorder 와 각 호출부가 api_usage 에 남기는 글자 그대로다
 // 모르는 값은 새 용도나 결과가 생긴 것이므로 숨기지 않고 그대로 보여 준다
 const AI_PROVIDER_LABEL: Record<string, string> = {
-  groq: 'Groq', gemini: 'Gemini', 'gemini-embed': 'Gemini 임베딩', cache: '캐시',
+  groq: 'Groq', gemini: 'Gemini', 'gemini-embed': 'Gemini 임베딩', claude: 'Claude', cache: '캐시',
 };
 // 채팅 용도는 요청의 schemaName(tags, constraints), 임베딩 용도는 query 와 backfill 이다
 const AI_PURPOSE_LABEL: Record<string, string> = {
@@ -69,9 +69,12 @@ const AI_PURPOSE_LABEL: Record<string, string> = {
 const AI_OUTCOME_LABEL: Record<string, string> = {
   ok: '성공', hit: '적중', miss: '미적중', circuit_open: '서킷 차단', timeout: '시간 초과',
   rate_limited: '한도 초과(429)', server_error: '서버 오류(5xx)', client_error: '요청 오류(4xx)', error: '기타 오류',
+  // invalid 는 호출했지만 형식을 못 맞춘 것, 나머지는 호출 수에 들지 않는 기록이다
+  invalid: '형식 실패', unusable: '결과 버림', busy: '동시 호출 초과', quota: '하루 상한 도달',
+  quota_error: '상한 확인 실패',
 };
 // 서킷 이름은 resilience4j 인스턴스 이름이다, 어느 제공자를 막는지가 중요해서 제공자 이름으로 보여 준다
-const CIRCUIT_LABEL: Record<string, string> = { groqApi: 'Groq', geminiApi: 'Gemini' };
+const CIRCUIT_LABEL: Record<string, string> = { groqApi: 'Groq', geminiApi: 'Gemini', claudeApi: 'Claude' };
 // UNKNOWN 은 백엔드에 서킷 레지스트리가 없어 상태를 알 수 없는 경우다
 const CIRCUIT_STATE_LABEL: Record<string, string> = {
   CLOSED: '정상', OPEN: '차단', HALF_OPEN: '시험 중', UNKNOWN: '알 수 없음',

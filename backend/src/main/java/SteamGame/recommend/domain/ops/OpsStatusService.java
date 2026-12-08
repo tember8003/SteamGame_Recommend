@@ -24,8 +24,9 @@ public class OpsStatusService {
 
     static final ZoneId KST = ZoneId.of("Asia/Seoul");
     static final ZoneId PACIFIC = ZoneId.of("America/Los_Angeles");
-    static final List<String> PROVIDERS = List.of(AiUsageRecorder.GROQ, AiUsageRecorder.GEMINI, AiUsageRecorder.GEMINI_EMBED);
-    static final List<String> CIRCUITS = List.of("groqApi", "geminiApi");
+    static final List<String> PROVIDERS = List.of(AiUsageRecorder.GROQ, AiUsageRecorder.GEMINI, AiUsageRecorder.GEMINI_EMBED,
+            AiUsageRecorder.CLAUDE);
+    static final List<String> CIRCUITS = List.of("groqApi", "geminiApi", "claudeApi");
     private static final int REJECT_ROWS = 20;
     private static final int TOP_IPS = 5;
     private static final int CLIENT_ERROR_ROWS = 20;

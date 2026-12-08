@@ -81,16 +81,23 @@ public class OpsRepository {
         Map<String, Long> out = new LinkedHashMap<>();
         jdbc.query("""
                 SELECT provider, SUM(calls) AS calls FROM api_usage
-                WHERE hour >= ? AND provider <> ? GROUP BY provider ORDER BY provider
+                WHERE hour >= ? AND provider <> ? AND outcome <> ALL (?) GROUP BY provider ORDER BY provider
                 """, (org.springframework.jdbc.core.RowCallbackHandler) rs ->
-                out.put(rs.getString("provider"), rs.getLong("calls")), ts(from), CACHE_PROVIDER);
+                out.put(rs.getString("provider"), rs.getLong("calls")), ts(from), CACHE_PROVIDER, notACallArray());
         return out;
     }
 
     public long aiCalls(Instant from, Instant to) {
-        Long n = jdbc.queryForObject("SELECT COALESCE(SUM(calls), 0) FROM api_usage WHERE hour >= ? AND hour < ? AND provider <> ?",
-                Long.class, ts(from), ts(to), CACHE_PROVIDER);
+        Long n = jdbc.queryForObject("""
+                        SELECT COALESCE(SUM(calls), 0) FROM api_usage
+                        WHERE hour >= ? AND hour < ? AND provider <> ? AND outcome <> ALL (?)
+                        """,
+                Long.class, ts(from), ts(to), CACHE_PROVIDER, notACallArray());
         return n == null ? 0 : n;
+    }
+
+    private String[] notACallArray() {
+        return AiOutcome.NOT_A_CALL.toArray(new String[0]);
     }
 
     // 경로와 상태별로 오늘과 7일 거부 수, 7일 수가 많은 순

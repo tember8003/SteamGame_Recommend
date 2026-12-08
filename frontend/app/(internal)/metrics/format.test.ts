@@ -201,6 +201,16 @@ describe('AI labels', () => {
     expect(aiOutcomeLabel('hit')).toBe('적중');
   });
 
+  it('names the Claude fallback and its non-call outcomes', () => {
+    expect(aiProviderLabel('claude')).toBe('Claude');
+    expect(aiOutcomeLabel('invalid')).toBe('형식 실패');
+    expect(aiOutcomeLabel('unusable')).toBe('결과 버림');
+    expect(aiOutcomeLabel('busy')).toBe('동시 호출 초과');
+    expect(aiOutcomeLabel('quota')).toBe('하루 상한 도달');
+    expect(aiOutcomeLabel('quota_error')).toBe('상한 확인 실패');
+    expect(circuitLabel('claudeApi')).toBe('Claude');
+  });
+
   it('names circuits and their states, the circuit name by its provider', () => {
     expect(circuitLabel('groqApi')).toBe('Groq');
     expect(circuitLabel('geminiApi')).toBe('Gemini');

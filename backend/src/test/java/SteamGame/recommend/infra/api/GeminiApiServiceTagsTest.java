@@ -1,5 +1,7 @@
 package SteamGame.recommend.infra.api;
 
+import SteamGame.recommend.domain.ops.AiUsageRecorder;
+import SteamGame.recommend.infra.llm.ChatCompletionProvider;
 import SteamGame.recommend.infra.llm.ChatCompletionRouter;
 import SteamGame.recommend.infra.llm.ChatRequest;
 import tools.jackson.databind.ObjectMapper;
@@ -16,23 +18,69 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class GeminiApiServiceTagsTest {
 
-    ChatCompletionRouter router;
+    // 진짜 라우터에 가짜 제공자를 붙여 응답 해석 코드까지 실제로 돌게 한다
+    ChatCompletionProvider provider;
     GeminiApiService service;
 
     @BeforeEach
     void setUp() {
-        router = mock(ChatCompletionRouter.class);
-        service = new GeminiApiService(new ObjectMapper(), router);
+        provider = enabledProvider("groq");
+        service = new GeminiApiService(new ObjectMapper(), routerOf(provider));
+    }
+
+    static ChatCompletionProvider enabledProvider(String id) {
+        ChatCompletionProvider p = mock(ChatCompletionProvider.class);
+        when(p.id()).thenReturn(id);
+        when(p.isEnabled()).thenReturn(true);
+        return p;
+    }
+
+    static ChatCompletionRouter routerOf(ChatCompletionProvider... providers) {
+        return new ChatCompletionRouter(List.of(providers), AiUsageRecorder.NOOP, 10_000);
+    }
+
+    // 스키마대로 빈 목록을 답한 것은 고를 태그가 없다는 정상 답이라 유료 제공자까지 부르지 않는다
+    @Test
+    void emptyTagArrayIsValidAndStopsChain() {
+        ChatCompletionProvider second = enabledProvider("gemini");
+        when(provider.complete(any())).thenReturn(Optional.of("{\"tags\":[]}"));
+        GeminiApiService chained = new GeminiApiService(new ObjectMapper(), routerOf(provider, second));
+
+        assertThat(chained.getGeminiTags("cozy games")).isEmpty();
+        verify(second, never()).complete(any());
+    }
+
+    // 원소는 있는데 문자열이 하나도 없거나 tags 키가 없으면 형식을 못 지킨 답이라 다음 제공자로 넘긴다
+    @Test
+    void nonStringOnlyArrayOrMissingKeyFallsToNextProvider() {
+        ChatCompletionProvider second = enabledProvider("gemini");
+        when(provider.complete(any())).thenReturn(Optional.of("{\"tags\":[1,2]}"), Optional.of("{\"answer\":\"x\"}"));
+        when(second.complete(any())).thenReturn(Optional.of("{\"tags\":[\"Co-op\"]}"));
+        GeminiApiService chained = new GeminiApiService(new ObjectMapper(), routerOf(provider, second));
+
+        assertThat(chained.getGeminiTags("아무 문장")).containsExactly("Co-op");
+        assertThat(chained.getGeminiTags("아무 문장")).containsExactly("Co-op");
+    }
+
+    @Test
+    void noCatalogTagIsInvalidAndFallsToNextProvider() {
+        ChatCompletionProvider second = enabledProvider("gemini");
+        when(provider.complete(any())).thenReturn(Optional.of("{\"tags\":[\"MOBA\"]}"));
+        when(second.complete(any())).thenReturn(Optional.of("{\"tags\":[\"Co-op\"]}"));
+        GeminiApiService chained = new GeminiApiService(new ObjectMapper(), routerOf(provider, second));
+
+        assertThat(chained.getGeminiTags("아무 문장")).containsExactly("Co-op");
     }
 
     @Test
     void parsesTagsFromObjectOutput() {
-        when(router.complete(any())).thenReturn(Optional.of("{\"tags\":[\"RPG\",\"Co-op\"]}"));
+        when(provider.complete(any())).thenReturn(Optional.of("{\"tags\":[\"RPG\",\"Co-op\"]}"));
 
         List<String> tags = service.getGeminiTags("친구랑 즐길 협동 RPG");
 
@@ -40,7 +88,7 @@ class GeminiApiServiceTagsTest {
 
         // 라우터로 전송된 스키마가 스왑, 오타 없이 strict 요구사항을 지키는지 구조로 검증함, 상수 자체는 참조하지 않음
         ArgumentCaptor<ChatRequest> captor = ArgumentCaptor.forClass(ChatRequest.class);
-        verify(router).complete(captor.capture());
+        verify(provider).complete(captor.capture());
         ChatRequest sent = captor.getValue();
 
         assertThat(sent.schemaName()).isEqualTo("tags");
@@ -56,7 +104,7 @@ class GeminiApiServiceTagsTest {
 
     @Test
     void filtersOutNonStringElements() {
-        when(router.complete(any())).thenReturn(Optional.of("{\"tags\":[\"RPG\",123,{\"x\":1}]}"));
+        when(provider.complete(any())).thenReturn(Optional.of("{\"tags\":[\"RPG\",123,{\"x\":1}]}"));
 
         List<String> tags = service.getGeminiTags("아무 문장");
 
@@ -67,7 +115,7 @@ class GeminiApiServiceTagsTest {
     void returnsUpToTenTags() {
         List<String> twelve = SteamTagCatalog.TAGS.subList(0, 12);
         String json = "{\"tags\":[" + String.join(",", twelve.stream().map(t -> "\"" + t + "\"").toList()) + "]}";
-        when(router.complete(any())).thenReturn(Optional.of(json));
+        when(provider.complete(any())).thenReturn(Optional.of(json));
 
         List<String> tags = service.getGeminiTags("아무 문장");
 
@@ -76,19 +124,19 @@ class GeminiApiServiceTagsTest {
 
     @Test
     void dropsTagsOutsideCatalog() {
-        when(router.complete(any())).thenReturn(Optional.of("{\"tags\":[\"Co-op\",\"MOBA\",\"Difficult\"]}"));
+        when(provider.complete(any())).thenReturn(Optional.of("{\"tags\":[\"Co-op\",\"MOBA\",\"Difficult\"]}"));
 
         assertThat(service.getGeminiTags("아무 문장")).containsExactly("Co-op");
     }
 
     @Test
     void promptAsksUpToTenWithoutPadding() {
-        when(router.complete(any())).thenReturn(Optional.empty());
+        when(provider.complete(any())).thenReturn(Optional.empty());
 
         service.getGeminiTags("친구랑 할 게임");
 
         ArgumentCaptor<ChatRequest> captor = ArgumentCaptor.forClass(ChatRequest.class);
-        verify(router).complete(captor.capture());
+        verify(provider).complete(captor.capture());
         assertThat(captor.getValue().user())
                 .contains("up to 10")
                 .contains("do not add tags just to reach 10")
@@ -97,12 +145,12 @@ class GeminiApiServiceTagsTest {
 
     @Test
     void promptExamplesUseOnlyCatalogTags() {
-        when(router.complete(any())).thenReturn(Optional.empty());
+        when(provider.complete(any())).thenReturn(Optional.empty());
 
         service.getGeminiTags("친구랑 할 게임");
 
         ArgumentCaptor<ChatRequest> captor = ArgumentCaptor.forClass(ChatRequest.class);
-        verify(router).complete(captor.capture());
+        verify(provider).complete(captor.capture());
         Matcher outputs = Pattern.compile("Output: \\{\"tags\": \\[(.*?)]}").matcher(captor.getValue().user());
         int examples = 0;
         while (outputs.find()) {
@@ -117,12 +165,12 @@ class GeminiApiServiceTagsTest {
 
     @Test
     void promptHasDetailedExampleWithManyTags() {
-        when(router.complete(any())).thenReturn(Optional.empty());
+        when(provider.complete(any())).thenReturn(Optional.empty());
 
         service.getGeminiTags("친구랑 할 게임");
 
         ArgumentCaptor<ChatRequest> captor = ArgumentCaptor.forClass(ChatRequest.class);
-        verify(router).complete(captor.capture());
+        verify(provider).complete(captor.capture());
         Matcher outputs = Pattern.compile("Output: \\{\"tags\": \\[(.*?)]}").matcher(captor.getValue().user());
         int maxTagsInExample = 0;
         while (outputs.find()) {
@@ -134,14 +182,14 @@ class GeminiApiServiceTagsTest {
 
     @Test
     void emptyRouterResultReturnsEmptyList() {
-        when(router.complete(any())).thenReturn(Optional.empty());
+        when(provider.complete(any())).thenReturn(Optional.empty());
 
         assertThat(service.getGeminiTags("아무 문장")).isEmpty();
     }
 
     @Test
     void bareArrayOutputIsAlsoAccepted() {
-        when(router.complete(any())).thenReturn(Optional.of("[\"RPG\"]"));
+        when(provider.complete(any())).thenReturn(Optional.of("[\"RPG\"]"));
 
         List<String> tags = service.getGeminiTags("아무 문장");
 
