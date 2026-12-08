@@ -1,6 +1,7 @@
 package SteamGame.recommend.domain.game.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
@@ -10,9 +11,9 @@ import java.util.Set;
 @Setter
 @Getter
 public class SteamIdRequestDTO {
-    // 17자리 숫자나 스팀 커뮤니티 주소만 받으므로 200자면 넉넉함, 라이브러리 분석 요청과 같은 상한
+    // 형식이 틀린 ID 가 SteamApiService 까지 가면 steamApi 서킷이 실패로 세어 다른 사용자 요청까지 막히므로 여기서 400 으로 끊음
     @NotBlank
-    @Size(max = 200)
+    @Pattern(regexp = "\\d{17}")
     private String steamId;
     private int review;
     private Boolean korean_check;

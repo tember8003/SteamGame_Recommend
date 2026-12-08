@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -25,13 +26,17 @@ public class SteamApiService {
     private final WebClient.Builder webClientBuilder;
     private final String steam_api_key;
     private final ObjectMapper objectMapper;
+    // 서킷은 끝난 호출만 세서 응답 없이 멈춘 Steam 은 실패로 잡히지 않으므로 시간 제한으로 끊음
+    private final Duration timeout;
 
     public SteamApiService(WebClient.Builder webClientBuilder,
                            @Value("${steam.api.key}") String steam_api_key,
-                           ObjectMapper objectMapper) {
+                           ObjectMapper objectMapper,
+                           @Value("${app.steam-api.timeout-seconds:5}") int timeoutSeconds) {
         this.webClientBuilder = webClientBuilder;
         this.steam_api_key = steam_api_key;
         this.objectMapper = objectMapper;
+        this.timeout = Duration.ofSeconds(timeoutSeconds);
     }
 
     @Retry(name = "steamApi", fallbackMethod = "fallbackOwnedGames")
@@ -53,6 +58,7 @@ public class SteamApiService {
                             .build())
                     .retrieve()
                     .bodyToMono(String.class)
+                    .timeout(timeout)
                     .block();
 
             return parseOwnedGamesResponse(response, steamId);
@@ -80,6 +86,7 @@ public class SteamApiService {
                             .build())
                     .retrieve()
                     .bodyToMono(String.class)
+                    .timeout(timeout)
                     .block();
 
             return parseRecentGamesResponse(response, steamId);
@@ -109,6 +116,7 @@ public class SteamApiService {
                             .build())
                     .retrieve()
                     .bodyToMono(String.class)
+                    .timeout(timeout)
                     .block();
 
             return parsePlaytimeResponse(response, steamId);
@@ -135,6 +143,7 @@ public class SteamApiService {
                             .build())
                     .retrieve()
                     .bodyToMono(String.class)
+                    .timeout(timeout)
                     .block();
 
             return parsePlayerStatsResponse(response, steamId);

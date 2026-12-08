@@ -37,7 +37,7 @@ class SteamApiServiceLogMaskingTest {
 
     // @Retry 와 @CircuitBreaker 는 프록시가 없어 동작하지 않으므로 메서드 본문의 로그만 남는다
     private final SteamApiService service = new SteamApiService(
-            WebClient.builder().exchangeFunction(exchange()), "test-key", JsonMapper.builder().build());
+            WebClient.builder().exchangeFunction(exchange()), "test-key", JsonMapper.builder().build(), 5);
 
     @BeforeEach
     void attachAppender() {

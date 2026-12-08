@@ -24,6 +24,9 @@ public abstract class PostgresTestBase {
         POSTGRES = new PostgreSQLContainer(
                 DockerImageName.parse("pgvector/pgvector:pg16")
                         .asCompatibleSubstituteFor("postgres"));
+        // 캐시된 테스트 컨텍스트마다 Hikari 풀(10개)을 쥐고 있어 기본 100개를 넘으면 뒤 테스트가 too many clients 로 실패함
+        // 기본 명령의 fsync=off 를 덮어쓰지 않게 함께 넣음
+        POSTGRES.withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=300");
         POSTGRES.start();
     }
 
