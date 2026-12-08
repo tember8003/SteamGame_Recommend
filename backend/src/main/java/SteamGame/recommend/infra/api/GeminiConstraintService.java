@@ -43,6 +43,8 @@ public class GeminiConstraintService {
             "additionalProperties", false
     );
 
+    private static final List<String> CONSTRAINT_KEYS = List.of("players", "budgetUsd", "needsCoop", "moodText", "excludeTags");
+
     private final ObjectMapper objectMapper;
     private final ChatCompletionRouter router;
 
@@ -66,23 +68,27 @@ public class GeminiConstraintService {
                 1024
         );
 
-        Optional<String> out = router.complete(req);
-        if (out.isEmpty()) {
-            return null;
-        }
+        return router.complete(req, this::parse).orElse(null);
+    }
 
+    // 조건이 없는 문장의 모든 값이 null 인 답과 빈 객체는 정상이라 유효로 봄
+    // 다른 키만 있는 객체는 질문과 무관한 답이라 다음 제공자를 부르게 함
+    private Optional<ParsedConstraints> parse(String content) {
         try {
-            Matcher m = Pattern.compile("\\{.*\\}", Pattern.DOTALL).matcher(out.get());
-
-            if (m.find()) {
-                JsonNode constraints = objectMapper.readTree(m.group());
-                return toParsedConstraints(constraints);
+            Matcher m = Pattern.compile("\\{.*\\}", Pattern.DOTALL).matcher(content);
+            if (!m.find()) {
+                return Optional.empty();
             }
+            JsonNode node = objectMapper.readTree(m.group());
+            if (!node.isObject() || (!node.isEmpty() && CONSTRAINT_KEYS.stream().noneMatch(node::has))) {
+                return Optional.empty();
+            }
+            return Optional.of(toParsedConstraints(node));
         } catch (Exception e) {
-            log.error("Gemini Constraint parsing failed", e);
+            // 예외 메시지에 모델 출력 조각이 들어 있을 수 있어 종류만 남김
+            log.warn("조건 응답을 해석하지 못함: {}", e.getClass().getSimpleName());
+            return Optional.empty();
         }
-
-        return null;
     }
 
     private String buildPrompt(String input) {

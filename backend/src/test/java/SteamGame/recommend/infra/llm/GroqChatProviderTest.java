@@ -17,7 +17,16 @@ import org.springframework.web.reactive.function.client.WebClient;
 import java.util.Map;
 import java.util.Optional;
 
+import SteamGame.recommend.domain.ops.AiUsageRecorder;
+import SteamGame.recommend.domain.ops.OpsRepository;
+import org.springframework.web.server.ResponseStatusException;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class GroqChatProviderTest {
 
@@ -100,6 +109,33 @@ class GroqChatProviderTest {
         String sentBody = server.takeRequest().getBody().readUtf8();
         assertThat(sentBody).contains("친구 3명이랑 호러 빼줘");
         assertThat(sentBody).doesNotContain("®").doesNotContain("™");
+    }
+
+    @Test
+    void idAndTimeoutAreExposedForRouter() {
+        assertThat(provider.id()).isEqualTo("groq");
+        assertThat(provider.timeoutMs()).isEqualTo(5000);
+    }
+
+    // 모델이 스키마에 맞는 JSON 을 못 만든 것은 장애가 아니라 형식 실패라 서킷 실패로 세지 않고 다음 제공자로 넘긴다
+    @Test
+    void jsonValidateFailedIsInvalidNotFailure() {
+        OpsRepository repo = mock(OpsRepository.class);
+        GroqChatProvider p = new GroqChatProvider(objectMapper, WebClient.builder(), "k", url, "m", 5000,
+                new AiUsageRecorder(repo));
+        server.enqueue(new MockResponse().setResponseCode(400).addHeader("Content-Type", "application/json").setBody(
+                "{\"error\":{\"message\":\"Failed to generate JSON.\",\"type\":\"invalid_request_error\",\"code\":\"json_validate_failed\"}}"));
+
+        assertThat(p.complete(req())).isEmpty();
+        verify(repo).addAiUsage(any(), eq("groq"), eq("c"), eq("invalid"), eq(0L));
+    }
+
+    @Test
+    void otherBadRequestIsStillThrown() {
+        server.enqueue(new MockResponse().setResponseCode(400).addHeader("Content-Type", "application/json").setBody(
+                "{\"error\":{\"message\":\"bad model\",\"type\":\"invalid_request_error\",\"code\":\"model_not_found\"}}"));
+
+        assertThatThrownBy(() -> provider.complete(req())).isInstanceOf(ResponseStatusException.class);
     }
 
     // 보낸 요청은 성공이면 토큰 수와 함께, 실패면 결과 종류로 사용량에 남긴다

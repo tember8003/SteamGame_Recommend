@@ -99,6 +99,12 @@ class GeminiChatProviderTest {
     }
 
     @Test
+    void idAndTimeoutAreExposedForRouter() {
+        assertThat(provider.id()).isEqualTo("gemini");
+        assertThat(provider.timeoutMs()).isEqualTo(5000);
+    }
+
+    @Test
     void disabledWhenKeyBlank() {
         GeminiChatProvider p = new GeminiChatProvider(objectMapper, WebClient.builder(), "", url);
         assertThat(p.isEnabled()).isFalse();

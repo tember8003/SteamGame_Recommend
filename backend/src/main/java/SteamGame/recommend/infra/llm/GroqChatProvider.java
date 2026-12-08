@@ -1,5 +1,6 @@
 package SteamGame.recommend.infra.llm;
 
+import SteamGame.recommend.domain.ops.AiOutcome;
 import SteamGame.recommend.domain.ops.AiUsageRecorder;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import tools.jackson.databind.JsonNode;
@@ -58,8 +59,28 @@ public class GroqChatProvider implements ChatCompletionProvider {
     }
 
     @Override
+    public String id() {
+        return AiUsageRecorder.GROQ;
+    }
+
+    @Override
     public boolean isEnabled() {
         return apiKey != null && !apiKey.isBlank();
+    }
+
+    @Override
+    public long timeoutMs() {
+        return timeoutMs;
+    }
+
+    private static boolean isJsonValidateFailed(HttpStatusCode status, String errorBody) {
+        return status.value() == 400 && errorBody.contains("json_validate_failed");
+    }
+
+    private static final class InvalidOutputException extends RuntimeException {
+        InvalidOutputException() {
+            super("Groq json_validate_failed", null, false, false);
+        }
     }
 
     // GROQ_API_KEY 미설정 배포를 기동 시점에 드러냄, 비활성 상태면 텍스트 작업이 Gemini 로만 폴백함
@@ -105,11 +126,18 @@ public class GroqChatProvider implements ChatCompletionProvider {
                     .header("Authorization", "Bearer " + apiKey)
                     .bodyValue(body)
                     .retrieve()
-                    .onStatus(HttpStatusCode::isError, resp ->
-                            Mono.error(new ResponseStatusException(resp.statusCode(), "Groq API 오류")))
+                    .onStatus(HttpStatusCode::isError, resp -> resp.bodyToMono(String.class)
+                            .defaultIfEmpty("")
+                            .flatMap(errorBody -> Mono.error(isJsonValidateFailed(resp.statusCode(), errorBody)
+                                    ? new InvalidOutputException()
+                                    : new ResponseStatusException(resp.statusCode(), "Groq API 오류"))))
                     .bodyToMono(String.class)
                     .timeout(Duration.ofMillis(timeoutMs))
                     .block();
+        } catch (InvalidOutputException e) {
+            // 모델이 스키마에 맞는 JSON 을 못 만든 것이라 장애로 세지 않고 다음 제공자에게 넘김
+            usage.record(AiUsageRecorder.GROQ, request.schemaName(), AiOutcome.INVALID, 0);
+            return Optional.empty();
         } catch (RuntimeException e) {
             usage.failure(AiUsageRecorder.GROQ, request.schemaName(), e);
             throw e;

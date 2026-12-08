@@ -60,8 +60,10 @@ class OpsStatusServiceTest {
         assertThat(ops.ai().providers()).containsExactly(
                 new MetricsStatusDTO.AiProvider("groq", 250, 1000, 25),
                 new MetricsStatusDTO.AiProvider("gemini", 0, null, null),
-                new MetricsStatusDTO.AiProvider("gemini-embed", 0, null, null));
+                new MetricsStatusDTO.AiProvider("gemini-embed", 0, null, null),
+                new MetricsStatusDTO.AiProvider("claude", 0, null, null));
         assertThat(ops.ai().circuits()).extracting(MetricsStatusDTO.Circuit::state).containsOnly("CLOSED");
+        assertThat(ops.ai().circuits()).extracting(MetricsStatusDTO.Circuit::name).contains("claudeApi");
         assertThat(ops.rejects().topIps()).isEmpty();
     }
 }

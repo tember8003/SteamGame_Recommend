@@ -51,29 +51,35 @@ public class GeminiApiService {
                 1024
         );
 
-        Optional<String> out = router.complete(req);
-        if (out.isEmpty()) {
-            return Collections.emptyList();
-        }
+        return router.complete(req, this::parseTags).orElse(Collections.emptyList());
+    }
 
+    // 빈 태그 배열은 고를 태그가 없다는 정상 답이라 멈추고, 목록 밖 태그만 있거나 배열이 없으면 다음 제공자를 부르게 함
+    // 빈 답까지 넘기면 모호한 문장마다 유료 제공자가 불려 하루 상한이 쉽게 닳음
+    private Optional<List<String>> parseTags(String content) {
         try {
-            JsonNode root = parseTagsRoot(out.get());
+            JsonNode root = parseTagsRoot(content);
             JsonNode tagsNode = root.isArray() ? root : root.path("tags");
+            if (!tagsNode.isArray()) {
+                return Optional.empty();
+            }
 
+            if (tagsNode.isEmpty()) {
+                return Optional.of(List.of());
+            }
             List<String> tags = new ArrayList<>();
-            if (tagsNode.isArray()) {
-                for (JsonNode item : tagsNode) {
-                    if (item.isString()) {
-                        tags.add(item.asString());
-                    }
+            for (JsonNode item : tagsNode) {
+                if (item.isString()) {
+                    tags.add(item.asString());
                 }
             }
-            return SteamTagCatalog.sanitize(tags, MAX_TAGS);
+            List<String> sanitized = SteamTagCatalog.sanitize(tags, MAX_TAGS);
+            return sanitized.isEmpty() ? Optional.empty() : Optional.of(sanitized);
         } catch (Exception e) {
-            log.error("Gemini Tag parsing failed", e);
+            // 예외 메시지에 모델 출력 조각이 들어 있을 수 있어 종류만 남김
+            log.warn("태그 응답을 해석하지 못함: {}", e.getClass().getSimpleName());
+            return Optional.empty();
         }
-
-        return Collections.emptyList();
     }
 
     // 마크다운 펜스나 설명 문구로 감싸진 Gemini 폴백 응답도 견디도록 함, 곧바로 파싱이 되지 않거나 배열도 tags 를 가진 객체도 아니면

@@ -1,6 +1,7 @@
 package SteamGame.recommend.domain.recommendation.service;
 
 import SteamGame.recommend.domain.game.GamePrice;
+import SteamGame.recommend.domain.ops.AiOutcome;
 import SteamGame.recommend.domain.ops.AiUsageRecorder;
 import SteamGame.recommend.domain.ops.OpsRepository;
 import SteamGame.recommend.domain.recommendation.dto.MatchRequestDTO;
@@ -59,7 +60,7 @@ public class ConstraintResolver {
                 parsed = null;
             }
             // 캐시 적중이면 AI 를 부르지 않는다, 적중률을 AI 사용량 화면에서 보려고 남김
-            usage.record(OpsRepository.CACHE_PROVIDER, "constraints", parsed != null ? "hit" : "miss", 0);
+            usage.record(OpsRepository.CACHE_PROVIDER, "constraints", parsed != null ? AiOutcome.CACHE_HIT : AiOutcome.CACHE_MISS, 0);
             if (parsed == null) {
                 parsed = parser.parseConstraints(rawText);
                 if (parsed == null) {
