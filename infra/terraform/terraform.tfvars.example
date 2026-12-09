@@ -1,0 +1,23 @@
+# terraform.tfvars 로 복사해 값을 채운다. terraform.tfvars 는 커밋하지 않는다(.gitignore)
+# 값은 OCI CLI 로 조회한다. 예: oci network vcn list -c <tenancy_ocid>
+
+tenancy_ocid = "ocid1.tenancy.oc1..xxxx"
+app_image_id = "ocid1.image.oc1.ap-chuncheon-1.xxxx"
+alert_email  = "you@example.com"
+
+# imports.tf 가 쓰는 기존 자원 OCID
+import_ids = {
+  dhcp_options     = "ocid1.dhcpoptions.oc1.ap-chuncheon-1.xxxx"
+  instance         = "ocid1.instance.oc1.ap-chuncheon-1.xxxx"
+  internet_gateway = "ocid1.internetgateway.oc1.ap-chuncheon-1.xxxx"
+  nat_gateway      = "ocid1.natgateway.oc1.ap-chuncheon-1.xxxx"
+  reserved_ip      = "ocid1.publicip.oc1.ap-chuncheon-1.xxxx"
+  rt_default       = "ocid1.routetable.oc1.ap-chuncheon-1.xxxx"
+  rt_private       = "ocid1.routetable.oc1.ap-chuncheon-1.xxxx"
+  service_gateway  = "ocid1.servicegateway.oc1.ap-chuncheon-1.xxxx"
+  sl_default       = "ocid1.securitylist.oc1.ap-chuncheon-1.xxxx"
+  sl_private       = "ocid1.securitylist.oc1.ap-chuncheon-1.xxxx"
+  subnet_private   = "ocid1.subnet.oc1.ap-chuncheon-1.xxxx"
+  subnet_public    = "ocid1.subnet.oc1.ap-chuncheon-1.xxxx"
+  vcn              = "ocid1.vcn.oc1.ap-chuncheon-1.xxxx"
+}
