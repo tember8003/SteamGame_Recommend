@@ -5,6 +5,7 @@ check   : 10분마다 돈다. 경고가 새로 생기거나 풀릴 때, 배포, 
 summary : 하루 한 번 돈다. 이상이 없어도 지금 상태를 짧게 보낸다
 
 경고 판정은 백엔드(/api/metrics/status 의 collection.warnings)가 한다, 여기서는 전달하고 상태 변화만 기억한다
+디스크와 DB 백업만은 서버 파일을 직접 보고 여기서 판정한다, 앱이 볼 수 없는 호스트 쪽 정보라서
 서버가 통째로 죽은 경우는 UptimeRobot 이 맡는다, 이 스크립트는 서버 안에서 돌아서 같이 죽기 때문
 표준 라이브러리만 쓴다, 서버에 따로 설치할 것이 없게 함
 """
@@ -20,9 +21,14 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 APP_ENV = os.environ.get("SGR_APP_ENV", os.path.join(BASE_DIR, "..", ".env"))
 ALERT_ENV = os.environ.get("SGR_ALERT_ENV", os.path.join(BASE_DIR, "alert.env"))
 STATE_FILE = os.environ.get("SGR_ALERT_STATE", os.path.join(BASE_DIR, "alert-state.json"))
+BACKUP_DIR = os.environ.get("SGR_BACKUP_DIR", os.path.join(BASE_DIR, "..", "backups"))
 
 KST = timezone(timedelta(hours=9))
 DISK_LIMIT_PCT = 85
+# 백업 cron 은 하루 한 번(03:30 UTC)이라 하루에 끝나는 시간 흔들림 2시간을 더함
+BACKUP_MAX_AGE = timedelta(hours=26)
+# 정상 덤프는 수백 MB 다, 이보다 작으면 pg_dump 가 중간에 실패해 머리만 남은 것으로 본다
+BACKUP_MIN_BYTES = 1024 * 1024
 # 한 번 못 부른 것은 배포 재시작이나 순간 끊김일 수 있어 두 번 연속일 때만 알림
 UNREACHABLE_AFTER = 2
 DISCORD_MAX = 1900
@@ -53,6 +59,8 @@ def issue_text(key):
         "UNREACHABLE": "상태 API 를 부르지 못함 (앱이나 Caddy 확인)",
         "TOKEN_REJECTED": "상태 API 가 토큰을 거부함 (APP_METRICS_TOKEN 확인)",
         "DISK_HIGH": f"디스크 사용량 {DISK_LIMIT_PCT}% 초과",
+        "BACKUP_STALE": "DB 백업이 26시간 넘게 새로 생기지 않음 (backup.sh, cron-backup.log 확인)",
+        "BACKUP_SMALL": "가장 최근 DB 백업이 1MB 미만 (덤프 실패 의심)",
         # 운영 경고, batch 칸에는 대상(제공자 이름 등)이 들어온다
         "AI_QUOTA_NEAR": f"AI 일일 한도 80% 넘음 ({batch})",
         "AI_SPIKE": "AI 호출이 평소의 5배 넘게 늘어남",
@@ -110,12 +118,43 @@ def disk_pct(path="/"):
     return round(u.used * 100 / u.total)
 
 
+def latest_backup(backup_dir):
+    """가장 최근 덤프의 (수정 시각, 크기), 없거나 폴더를 못 읽으면 None"""
+    try:
+        names = [n for n in os.listdir(backup_dir) if n.endswith(".sql.gz")]
+    except OSError:
+        return None
+    stats = [os.stat(os.path.join(backup_dir, n)) for n in names]
+    if not stats:
+        return None
+    st = max(stats, key=lambda s: s.st_mtime)
+    return datetime.fromtimestamp(st.st_mtime, timezone.utc), st.st_size
+
+
+def backup_issue(latest, now):
+    if latest is None or now - latest[0] > BACKUP_MAX_AGE:
+        return "BACKUP_STALE"
+    if latest[1] < BACKUP_MIN_BYTES:
+        return "BACKUP_SMALL"
+    return None
+
+
+def backup_text(latest):
+    if latest is None:
+        return "백업 없음"
+    when, size = latest
+    return f"백업 {when.astimezone(KST).strftime('%m-%d %H:%M')} {size // (1024 * 1024)}MB"
+
+
 def five_xx(status):
     counts = (status.get("errors") or {}).get("counts") or []
     return sum(c.get("count", 0) for c in counts if c.get("status", 0) >= 500)
 
 
-def evaluate(status, fetch_error, disk, prev):
+LOCAL_ISSUES = ("UNREACHABLE", "TOKEN_REJECTED", "DISK_HIGH", "BACKUP_STALE", "BACKUP_SMALL")
+
+
+def evaluate(status, fetch_error, disk, prev, backup=None):
     """이번 검사에서 보낼 줄들과 다음에 기억할 상태를 돌려준다, 입출력 없는 순수 함수라 시험한다"""
     prev_issues = set(prev.get("issues", []))
     fails = prev.get("fetch_fails", 0)
@@ -126,7 +165,8 @@ def evaluate(status, fetch_error, disk, prev):
     if fetch_error:
         fails += 1
         # 못 불렀을 때는 백엔드 경고를 알 수 없으니 직전 경고를 그대로 둔다, 풀렸다고 잘못 알리지 않게 함
-        issues |= {i for i in prev_issues if i.split(":")[0] not in ("UNREACHABLE", "TOKEN_REJECTED")}
+        # 디스크와 백업은 서버 파일을 직접 보므로 넘기지 않고 아래에서 지금 값으로 다시 판정한다
+        issues |= {i for i in prev_issues if i.split(":")[0] not in LOCAL_ISSUES}
         if fetch_error == "TOKEN_REJECTED" or fails >= UNREACHABLE_AFTER:
             issues.add(fetch_error)
         for k in ("revision", "started_at", "five_xx"):
@@ -153,6 +193,8 @@ def evaluate(status, fetch_error, disk, prev):
 
     if disk is not None and disk >= DISK_LIMIT_PCT:
         issues.add("DISK_HIGH")
+    if backup:
+        issues.add(backup)
 
     lines = []
     for key in sorted(issues - prev_issues):
@@ -165,11 +207,11 @@ def evaluate(status, fetch_error, disk, prev):
     return lines, state
 
 
-def summary_text(status, fetch_error, disk, now=None):
+def summary_text(status, fetch_error, disk, now=None, backup=None):
     now = now or datetime.now(timezone.utc)
     head = f"**Playalike 일일 상태** {now.astimezone(KST).strftime('%Y-%m-%d %H:%M')} KST"
     if fetch_error:
-        return f"{head}\n[경고] {issue_text(fetch_error)}\n디스크 {disk}%"
+        return f"{head}\n[경고] {issue_text(fetch_error)}\n디스크 {disk}%, {backup_text(backup)}"
 
     server = status.get("server") or {}
     coll = status.get("collection") or {}
@@ -183,7 +225,7 @@ def summary_text(status, fetch_error, disk, now=None):
     for w in warnings:
         lines.append(f"  - {issue_text(w.get('code', '') + ':' + (w.get('batchType') or ''))}")
     lines.append(f"버전 `{(server.get('revision') or '?')[:7]}`, 기동 {kst(server.get('startedAt'))} ({uptime}), "
-                 f"Flyway V{server.get('flywayVersion') or '?'}, 5xx {five_xx(status)}건(기동 뒤), 디스크 {disk}%")
+                 f"Flyway V{server.get('flywayVersion') or '?'}, 5xx {five_xx(status)}건(기동 뒤), 디스크 {disk}%, {backup_text(backup)}")
     lines.append("```")
     for j in coll.get("jobs") or []:
         mark = "!!" if (j.get("lastRunFailed") or j.get("stale") or j.get("stuck")) else "ok"
@@ -261,13 +303,14 @@ def main(argv):
 
     status, err = fetch_status(domain, token)
     disk = disk_pct()
+    backup = latest_backup(BACKUP_DIR)
 
     if mode == "summary":
-        post_discord(webhook, summary_text(status, err, disk))
+        post_discord(webhook, summary_text(status, err, disk, backup=backup))
         return 0
 
     prev = load_state()
-    lines, state = evaluate(status, err, disk, prev)
+    lines, state = evaluate(status, err, disk, prev, backup=backup_issue(backup, datetime.now(timezone.utc)))
     if lines and prev:
         post_discord(webhook, "\n".join(lines))
     elif lines:

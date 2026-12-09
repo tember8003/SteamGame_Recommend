@@ -1,5 +1,7 @@
+import os
+import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import status_alert as sa
 
@@ -128,6 +130,101 @@ class SummaryTest(unittest.TestCase):
     def test_ops_warning_labels(self):
         self.assertIn("gemini-embed", sa.issue_text("AI_QUOTA_NEAR:gemini-embed"))
         self.assertIn("5배", sa.issue_text("ABUSE_SPIKE:requests"))
+
+
+NOW = datetime(2026, 12, 10, 0, 0, tzinfo=timezone.utc)
+MB = 1024 * 1024
+
+
+class BackupIssueTest(unittest.TestCase):
+
+    def test_fresh_and_large_dump_is_fine(self):
+        self.assertIsNone(sa.backup_issue((NOW - timedelta(hours=20), 251 * MB), NOW))
+
+    def test_dump_older_than_26_hours_is_stale(self):
+        self.assertIsNone(sa.backup_issue((NOW - timedelta(hours=25, minutes=59), 251 * MB), NOW))
+        self.assertEqual(sa.backup_issue((NOW - timedelta(hours=26, minutes=1), 251 * MB), NOW), "BACKUP_STALE")
+
+    def test_no_dump_is_stale(self):
+        self.assertEqual(sa.backup_issue(None, NOW), "BACKUP_STALE")
+
+    def test_dump_under_1mb_is_small(self):
+        self.assertEqual(sa.backup_issue((NOW - timedelta(hours=1), MB - 1), NOW), "BACKUP_SMALL")
+
+
+class LatestBackupTest(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = self.tmp.name
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def put(self, name, size, when):
+        path = os.path.join(self.dir, name)
+        with open(path, "wb") as f:
+            f.write(b"x" * size)
+        os.utime(path, (when.timestamp(), when.timestamp()))
+
+    def test_picks_newest_dump_by_mtime(self):
+        self.put("steamgames-20261208.sql.gz", 30, NOW - timedelta(days=2))
+        self.put("steamgames-20261209.sql.gz", 20, NOW - timedelta(hours=20))
+        when, size = sa.latest_backup(self.dir)
+        self.assertEqual(size, 20)
+        self.assertEqual(when, NOW - timedelta(hours=20))
+
+    # 쓰는 중인 임시 파일이나 다른 파일은 백업으로 치지 않는다
+    def test_ignores_files_that_are_not_dumps(self):
+        self.put("steamgames-20261208.sql.gz", 30, NOW - timedelta(days=2))
+        self.put("steamgames-20261209.sql.gz.tmp", 5, NOW - timedelta(minutes=1))
+        self.put("notes.txt", 5, NOW)
+        self.assertEqual(sa.latest_backup(self.dir)[1], 30)
+
+    def test_empty_or_missing_dir_is_none(self):
+        self.assertIsNone(sa.latest_backup(self.dir))
+        self.assertIsNone(sa.latest_backup(os.path.join(self.dir, "nope")))
+
+
+class BackupAlertTest(unittest.TestCase):
+
+    def test_backup_issue_is_alerted_and_resolved(self):
+        lines, state = sa.evaluate(status(), None, 40, BASE, backup="BACKUP_STALE")
+        self.assertEqual(lines, ["[경고] DB 백업이 26시간 넘게 새로 생기지 않음 (backup.sh, cron-backup.log 확인)"])
+        lines, _ = sa.evaluate(status(), None, 40, state, backup=None)
+        self.assertEqual(lines, ["[해결] DB 백업이 26시간 넘게 새로 생기지 않음 (backup.sh, cron-backup.log 확인)"])
+
+    def test_small_backup_text(self):
+        self.assertEqual(sa.issue_text("BACKUP_SMALL"), "가장 최근 DB 백업이 1MB 미만 (덤프 실패 의심)")
+
+    # 상태 API 를 못 불러도 백업은 서버 파일만 보므로 따로 알린다
+    def test_backup_issue_is_alerted_even_when_api_is_unreachable(self):
+        lines, _ = sa.evaluate(None, "UNREACHABLE", 40, BASE, backup="BACKUP_STALE")
+        self.assertEqual(lines, ["[경고] DB 백업이 26시간 넘게 새로 생기지 않음 (backup.sh, cron-backup.log 확인)"])
+
+    # 서버에서 직접 보는 백업과 디스크는 API 를 못 불러도 지금 값으로 판정한다
+    def test_local_checks_resolve_even_when_api_is_unreachable(self):
+        prev = dict(BASE, issues=["BACKUP_STALE", "DISK_HIGH", "JOB_FAILED:detail_rolling"])
+        lines, state = sa.evaluate(None, "UNREACHABLE", 40, prev, backup=None)
+        self.assertEqual(sorted(lines), sorted([
+            "[해결] DB 백업이 26시간 넘게 새로 생기지 않음 (backup.sh, cron-backup.log 확인)",
+            "[해결] 디스크 사용량 85% 초과",
+        ]))
+        self.assertEqual(state["issues"], ["JOB_FAILED:detail_rolling"])
+
+    def test_summary_shows_latest_backup(self):
+        latest = (datetime(2026, 12, 9, 3, 31, tzinfo=timezone.utc), 251 * MB)
+        text = sa.summary_text(status(), None, 41, now=NOW, backup=latest)
+        self.assertIn("백업 12-09 12:31 251MB", text)
+
+    def test_summary_flags_missing_backup(self):
+        text = sa.summary_text(status(), None, 41, now=NOW, backup=None)
+        self.assertIn("백업 없음", text)
+
+    def test_summary_shows_backup_when_api_is_unreachable(self):
+        latest = (datetime(2026, 12, 9, 3, 31, tzinfo=timezone.utc), 251 * MB)
+        text = sa.summary_text(None, "UNREACHABLE", 41, now=NOW, backup=latest)
+        self.assertIn("백업 12-09 12:31 251MB", text)
 
 
 class ReadEnvTest(unittest.TestCase):
