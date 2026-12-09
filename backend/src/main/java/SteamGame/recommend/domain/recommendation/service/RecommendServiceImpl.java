@@ -301,8 +301,8 @@ public class RecommendServiceImpl implements RecommendService {
     }
 
     // Extract tags from recently played (2 weeks) games and find games
+    // 트랜잭션을 걸지 않음: 걸면 Steam 응답을 기다리는 동안 DB 커넥션을 쥐어 Steam 이 느릴 때 풀이 바닥남
     @Override
-    @Transactional(readOnly = true)
     public RecommendationResultDTO recommendByRecentPlay(String steamId,int review, Boolean koreanCheck, Boolean freeCheck, Set<Long> excludeAppids) {
         List<Long> recentAppIds = steamApiService.getRecentPlayedGameIds(steamId);
         Set<Long> ownedAppIds  = new HashSet<>(steamApiService.getOwnedGameIds(steamId));

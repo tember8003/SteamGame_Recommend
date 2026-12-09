@@ -34,5 +34,7 @@ public abstract class PostgresTestBase {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.flyway.enabled", () -> "true");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        // 캐시된 테스트 컨텍스트마다 Hikari 가 유휴 연결 10개를 미리 채워 두면 Postgres 기본 한도 100개를 넘어 뒤 테스트가 too many clients 로 실패함
+        registry.add("spring.datasource.hikari.minimum-idle", () -> "1");
     }
 }
