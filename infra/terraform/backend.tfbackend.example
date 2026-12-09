@@ -1,0 +1,2 @@
+# backend.tfbackend 로 복사해 값을 채운다(커밋하지 않음). 값은 oci os ns get 으로 확인
+namespace = "your-object-storage-namespace"

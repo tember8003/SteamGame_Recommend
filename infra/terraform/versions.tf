@@ -1,5 +1,15 @@
 terraform {
-  required_version = ">= 1.6"
+  required_version = ">= 1.12"
+
+  # state 를 PC 밖(버전 관리를 켠 OCI 버킷)에 두고, apply 가 겹치지 않게 lock 객체로 잠근다
+  # namespace 는 계정 식별값이라 backend.tfbackend(커밋 안 함)에서 읽는다: terraform init -backend-config=backend.tfbackend
+  backend "oci" {
+    bucket              = "playalike-tfstate"
+    key                 = "playalike/terraform.tfstate"
+    region              = "ap-chuncheon-1"
+    auth                = "APIKey"
+    config_file_profile = "DEFAULT"
+  }
 
   required_providers {
     oci = {

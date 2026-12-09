@@ -18,6 +18,8 @@ remake/
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+*.tfbackend
+!*.tfbackend.example
 crash.log
 *.tfplan
 override.tf
