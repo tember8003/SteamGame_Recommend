@@ -11,6 +11,8 @@ locals {
 }
 
 resource "oci_objectstorage_bucket" "db_backup" {
+  # checkov:skip=CKV_OCI_7:객체 이벤트를 받을 규칙과 대상이 없어 켜도 쓰이지 않는다
+  # checkov:skip=CKV_OCI_8:서버 권한이 OBJECT_CREATE 뿐이라 덮어쓰기와 삭제가 막혀 있다. 버전 관리를 켜면 30일 삭제 뒤 이전 버전이 남아 무료 용량을 쓴다
   compartment_id = var.tenancy_ocid
   namespace      = data.oci_objectstorage_namespace.this.namespace
   name           = local.backup_bucket
@@ -39,6 +41,7 @@ resource "oci_objectstorage_object_lifecycle_policy" "db_backup" {
 
 # state 가 깨지거나 잘못 덮어써져도 이전 버전으로 되돌릴 수 있게 버전 관리를 켠다
 resource "oci_objectstorage_bucket" "tfstate" {
+  # checkov:skip=CKV_OCI_7:객체 이벤트를 받을 규칙과 대상이 없어 켜도 쓰이지 않는다
   compartment_id = var.tenancy_ocid
   namespace      = data.oci_objectstorage_namespace.this.namespace
   name           = local.state_bucket

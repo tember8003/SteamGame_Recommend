@@ -6,3 +6,6 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 5
+    # 새 버전이 나온 직후 바로 받지 않는다, 바꿔치기된 악성 릴리스는 보통 며칠 안에 발견돼 내려간다
+    cooldown:
+      default-days: 7

@@ -121,6 +121,7 @@ resource "oci_core_route_table" "private" {
 # 운영 서버가 있는 서브넷의 바깥 방화벽. import 시점 규칙을 그대로 옮긴 것이다
 # 8080 두 개(Sureing 백엔드용, 지금 안 씀)와 22(전체 공개)는 이후 NSG 작업에서 정리한다
 resource "oci_core_security_list" "public" {
+  # checkov:skip=CKV_OCI_17:stateful 은 응답 트래픽을 자동으로 허용한다. stateless 로 바꾸면 응답 규칙을 따로 열어야 해 실수 여지가 커진다
   compartment_id = var.tenancy_ocid
   vcn_id         = oci_core_vcn.main.id
   display_name   = "Default Security List for sureing-vcn"
@@ -219,6 +220,7 @@ resource "oci_core_security_list" "public" {
 }
 
 resource "oci_core_security_list" "private" {
+  # checkov:skip=CKV_OCI_17:stateful 은 응답 트래픽을 자동으로 허용한다. stateless 로 바꾸면 응답 규칙을 따로 열어야 해 실수 여지가 커진다
   compartment_id = var.tenancy_ocid
   vcn_id         = oci_core_vcn.main.id
   display_name   = "security list for private subnet-sureing-vcn"

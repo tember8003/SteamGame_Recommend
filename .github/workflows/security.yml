@@ -1,0 +1,185 @@
+name: Security
+
+# 보안 검사는 배포를 막지 않고 결과를 SARIF 로 Security 탭에 모은다. 경고 분류가 끝나면 막는 기준을 따로 둔다
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+  # 코드가 그대로여도 새 CVE 가 나오면 운영 이미지가 위험해지므로 매주 다시 본다 (월 03:00 KST)
+  schedule:
+    - cron: '0 18 * * 0'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+# 2026-03 trivy-action 태그 바꿔치기 사고처럼 태그는 옮겨질 수 있어, 스캐너는 Action 대신 공식 이미지를 digest 로 고정해 돌리고
+# GitHub 공식 Action 도 커밋으로 고정한다
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  CHECKOV_IMAGE: bridgecrew/checkov:3.4.14@sha256:3f1d4443b31f76a125764803a786f1370a0fe84627d531e8890b7b5d35f73511
+  HADOLINT_IMAGE: hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
+  SEMGREP_IMAGE: semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
+
+jobs:
+  # Terraform, Dockerfile, 워크플로 설정. Trivy config 는 OCI 규칙이 거의 없어 Terraform 결과가 0 으로 나와 Checkov 를 쓴다
+  iac:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # -d 를 폴더마다 주면 결과가 겹쳐 나와 저장소 전체를 한 번에 본다
+      - run: |
+          docker run --rm -v "$PWD:/src" -w /src "$CHECKOV_IMAGE" \
+            -d . --framework terraform dockerfile github_actions \
+            --skip-download --soft-fail --quiet \
+            --output cli --output sarif --output-file-path console,checkov.sarif
+
+      - if: always()
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: checkov.sarif
+          category: checkov
+
+  # Dockerfile 작성 습관(보안 설정은 위 Checkov 가 본다)
+  dockerfile-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: |
+          docker run --rm -v "$PWD:/src" -w /src "$HADOLINT_IMAGE" \
+            hadolint --no-fail --format sarif backend/Dockerfile ml/tag_embedding/Dockerfile > hadolint.sarif
+
+      - if: always()
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: hadolint.sarif
+          category: hadolint
+
+  # npm, pip 잠금 파일의 알려진 취약점과 커밋된 비밀값. Gradle 은 잠금 파일이 없어 Trivy 가 못 읽으므로 아래 gradle-deps 가 맡는다
+  deps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: |
+          docker run --rm -v "$PWD:/src" -w /src "$TRIVY_IMAGE" \
+            fs --scanners vuln,secret --ignore-unfixed --exit-code 0 \
+            --format sarif --output trivy-fs.sarif .
+
+      - if: always()
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+
+  # 해석된 Gradle 의존성 목록을 GitHub 에 올려 Dependabot alerts 가 검사하게 한다(저장소 설정에서 alerts 를 켜야 함)
+  # 쓰기 권한이 필요해 main 과 정기 실행에서만 돈다
+  gradle-deps:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      # 윈도우에서 커밋한 gradlew 는 CRLF 라 셔뱅이 깨지므로 deploy.yml 과 같이 LF 로 바꾸고 실행 권한을 줌
+      - run: sed -i 's/\r$//' backend/gradlew && chmod +x backend/gradlew
+
+      - uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          build-root-directory: backend
+
+  # PR 은 그 코드로 빌드한 이미지를, main 과 정기 실행은 운영에서 실제로 도는 GHCR 이미지(arm64)를 본다
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 스캔용이라 러너 아키텍처(amd64)로 빌드한다. jar 는 아키텍처와 무관하고 베이스 이미지도 같은 태그다
+      - if: github.event_name == 'pull_request'
+        run: docker build -t recommend:scan backend
+
+      # GitHub 값은 스크립트에 바로 끼우지 않고 env 로 넘긴다(스크립트 인젝션 방지)
+      - env:
+          EVENT: ${{ github.event_name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            # 방금 빌드한 로컬 이미지는 러너의 Docker 에서 읽는다
+            target="recommend:scan"
+            docker_args=(-v /var/run/docker.sock:/var/run/docker.sock)
+            trivy_args=()
+          else
+            target="ghcr.io/${OWNER}/recommend:latest"
+            docker_args=()
+            trivy_args=(--platform linux/arm64)
+          fi
+          docker run --rm "${docker_args[@]}" -v "$PWD:/src" -w /src "$TRIVY_IMAGE" \
+            image "${trivy_args[@]}" --scanners vuln --ignore-unfixed --exit-code 0 \
+            --format sarif --output trivy-image.sarif "$target"
+
+      - if: always()
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image
+
+  # 소스 코드의 위험한 패턴(인젝션, 약한 암호, 하드코딩된 비밀값 등)
+  sast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: |
+          docker run --rm -v "$PWD:/src" -w /src "$SEMGREP_IMAGE" \
+            semgrep scan --config p/default --metrics=off --sarif --output semgrep.sarif
+
+      - if: always()
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
