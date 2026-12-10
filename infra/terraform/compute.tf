@@ -37,6 +37,14 @@ resource "oci_core_instance" "app" {
     nsg_ids                   = []
   }
 
+  # 부트 볼륨과 VM 사이 전송 암호화는 콘솔 생성 때부터 켜져 있다. import 정리 때 빠져 Checkov(CKV_OCI_4)가 꺼진 것으로 봐서 실제 값을 적음
+  launch_options {
+    boot_volume_type                    = "PARAVIRTUALIZED"
+    firmware                            = "UEFI_64"
+    network_type                        = "PARAVIRTUALIZED"
+    is_pv_encryption_in_transit_enabled = true
+  }
+
   # 옛 IMDS v1 엔드포인트를 막아 둔 상태(SSRF 로 메타데이터를 읽는 공격을 줄임)
   instance_options {
     are_legacy_imds_endpoints_disabled = true
