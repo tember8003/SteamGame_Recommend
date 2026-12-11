@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Header from "@/components/Header";
 import WorkshopIntro from "@/components/WorkshopIntro";
 import { useT } from "@/lib/i18n/useT";
 import styles from "./page.module.css";
@@ -24,7 +23,7 @@ export default function GraphPage() {
   const t = useT();
   return (
     <>
-      <Header />
+
       <main className={styles.page}>
         <WorkshopIntro compact place="explorer" title={t("graph.title")} subtitle={t("graph.subtitle")} />
         <SimilarityGraph />

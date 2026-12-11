@@ -1,30 +1,32 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { usePathname } from "next/navigation";
-import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
-import { LocaleProvider } from "@/lib/i18n/LocaleProvider";
-import Header from "../Header";
-
-afterEach(() => { cleanup(); vi.mocked(usePathname).mockReturnValue("/en"); });
-
-describe("Header", () => {
-  it("AI 의뢰 화면에서도 게임 탐색소의 현재 위치를 표시한다", () => {
-    vi.mocked(usePathname).mockReturnValue("/ko/steam/input");
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { usePathname, useRouter } from 'next/navigation';
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { LocaleProvider } from '@/lib/i18n/LocaleProvider';
+import Header from '../Header';
+import Sidebar from '../Sidebar';
+afterEach(() => { cleanup(); vi.mocked(usePathname).mockReturnValue('/en'); vi.clearAllMocks(); });
+describe('공통 탐색', () => {
+  it('현재 기능을 사이드바에서 표시한다', () => {
+    vi.mocked(usePathname).mockReturnValue('/ko/steam/input');
+    render(<LocaleProvider locale="ko"><Sidebar /></LocaleProvider>);
+    expect(screen.getByRole('link', { name: /AI 문장 추천/ })).toHaveAttribute('aria-current', 'page');
+  });
+  it('검색은 현재 언어의 기존 조건 맞춤 화면으로 전달한다', () => {
     render(<LocaleProvider locale="ko"><Header /></LocaleProvider>);
-    expect(screen.getByRole("link", { name: "게임 탐색소" })).toHaveAttribute("aria-current", "location");
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '조용한 농장 게임' } });
+    fireEvent.submit(screen.getByRole('textbox').closest('form')!);
+    expect(useRouter().push).toHaveBeenCalledWith('/ko/steam/match?q=' + encodeURIComponent('조용한 농장 게임'));
   });
-  it.each(["ko", "en"] as const)("%s 기능 화면에서 마을로 이동하고 현재 위치를 표시한다", (locale) => {
-    vi.mocked(usePathname).mockReturnValue(`/${locale}/steam/profile`);
-    render(<LocaleProvider locale={locale}><Header /></LocaleProvider>);
-    expect(screen.getByRole("link", { name: locale === "ko" ? "마을로 돌아가기" : "Back to the village" })).toHaveAttribute("href", `/${locale}`);
-    expect(screen.getByRole("link", { name: locale === "ko" ? "플레이 기록관" : "The archivist" })).toHaveAttribute("aria-current", "location");
+  it('로고 링크는 현재 언어의 홈으로 이동한다', () => {
+    render(<LocaleProvider locale="ko"><Header /></LocaleProvider>);
+    expect(screen.getByRole('link', { name: 'Playalike home' })).toHaveAttribute('href', '/ko');
   });
-  it("로고 링크가 현재 언어의 홈으로 간다", () => {
-    render(
-      <LocaleProvider locale="ko">
-        <Header />
-      </LocaleProvider>
-    );
-    expect(screen.getByRole("link", { name: "Playalike home" })).toHaveAttribute("href", "/ko");
+  it('메뉴를 열고 기능을 고르면 서랍을 닫는다', () => {
+    render(<LocaleProvider locale="ko"><Header /></LocaleProvider>);
+    fireEvent.click(screen.getByRole('button', { name: '메뉴 열기' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: /AI 문장 추천/ }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

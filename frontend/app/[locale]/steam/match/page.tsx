@@ -8,5 +8,5 @@ export default async function MatchPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { q } = await searchParams;
-  return <MatchView initialQuery={firstQueryValue(q)} />;
+  return <MatchView key={firstQueryValue(q)} initialQuery={firstQueryValue(q)} />;
 }

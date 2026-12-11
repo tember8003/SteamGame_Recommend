@@ -9,7 +9,7 @@ vi.mock("@/lib/api", () => ({
 }));
 
 import { gamesSearch } from "@/lib/api";
-import SimilarRecommendPage from "../page";
+import SimilarRecommendPage from "../SimilarView";
 
 afterEach(() => {
   cleanup();
@@ -18,6 +18,10 @@ afterEach(() => {
 });
 
 describe("SimilarRecommendPage 자동완성 경합", () => {
+  it('카드에서 고른 게임명을 입력창에 유지한다', () => {
+    render(<SimilarRecommendPage initialQuery="Hades" />);
+    expect(screen.getByPlaceholderText('Enter game name for recommendations')).toHaveValue('Hades');
+  });
   it("디바운스 대기 중 바깥을 클릭해 닫으면, 대기 중이던 타이머가 나중에 발화해도 gamesSearch 를 다시 쏘지 않는다", async () => {
     vi.useFakeTimers();
     vi.mocked(gamesSearch).mockResolvedValue([{ gameName: "Portal 2", headerImage: "img.jpg" }]);

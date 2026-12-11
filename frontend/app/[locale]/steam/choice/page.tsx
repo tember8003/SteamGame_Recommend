@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Header from "@/components/Header";
 import WorkshopIntro from "@/components/WorkshopIntro";
 import GlassPanel from "@/components/ui/GlassPanel";
 import GameCard from "@/components/GameCard";
@@ -143,6 +142,8 @@ export default function ChoicePage() {
   // 언마운트 여부, 연출 지연 도중 페이지를 벗어나도 그 뒤 응답으로 state 를 건드리지 않도록 막는 가드로 씀
   const mountedRef = useRef(true);
   useEffect(() => {
+    // 개발 모드에서 효과를 다시 설정할 때도 응답을 받을 수 있도록 복구한다.
+    mountedRef.current = true;
     return () => {
       mountedRef.current = false;
     };
@@ -210,7 +211,7 @@ export default function ChoicePage() {
 
   return (
     <div className={styles.page}>
-      <Header />
+
 
       <main className={styles.main}>
         <WorkshopIntro place="fortune" title={t("choice.title")} subtitle={t("choice.subtitle")} />

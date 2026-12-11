@@ -1,56 +1,19 @@
-.header {
-  position: relative;
-  top: 0;
-  z-index: 50;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 64px;
-  gap: 0 12px;
-  padding: 12px clamp(16px, 4vw, 40px);
-}
-
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.logo {
-  width: 30px;
-  height: 30px;
-}
-
-.wordmark {
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  font-size: 1.05rem;
-}
-
-.navigation { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-top: 12px; margin-top: 12px; border-top: 2px solid var(--wood-dark); }
-.navigation a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 12px; border: 2px solid transparent; color: var(--text-secondary); font-size: 12px; font-weight: 700; }
-.navigation a:hover { border-color: var(--wood-light); color: var(--text-primary); background: var(--panel-deep); }
-.navigation a[aria-current] { color: var(--accent-steam); border-color: var(--wood-light); background: var(--panel-deep); box-shadow: 3px 3px var(--pixel-shadow); }
-@media (max-width: 700px) { .navigation { gap: 2px 4px; } .navigation a { padding-inline: 8px; } .wordmark { letter-spacing: 0.1em; } }
-
-.tagline {
-  padding-left: 10px;
-  border-left: 2px solid var(--glass-border);
-  color: var(--text-secondary);
-  font-size: 14px;
-  white-space: nowrap;
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-/* 좁은 화면에서는 부제를 숨겨 헤더가 한 줄에 들어가게 함 */
-@media (max-width: 640px) {
-  .tagline {
-    display: none;
-  }
-}
+.header { display: flex; align-items: center; gap: 24px; padding: 18px 24px; min-height: 80px; border-bottom: 1px solid var(--glass-border); background: #242225a6; border-radius: 12px 12px 0 0; }
+.brandGroup { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--accent-cream); font-family: 'Village Galmuri', monospace; font-size: 21px; letter-spacing: .04em; white-space: nowrap; }
+.search { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; height: 44px; padding: 0 12px; background: var(--field-fill); color: var(--accent-cream); border: 1px solid var(--glass-border); border-radius: 6px; }
+.search:focus-within { border-color: var(--accent-steam); box-shadow: 0 0 0 2px #cf7d6026; }
+.search input { width: 100%; min-width: 0; border: 0; outline: none; background: transparent; color: var(--text-primary); font-size: 14px; }
+.search input::placeholder { color: var(--text-muted); }
+.search button { background: transparent; border: 1px solid var(--glass-border); border-radius: 3px; color: var(--text-secondary); width: 28px; height: 28px; cursor: pointer; }
+.menu { display: none; background: transparent; border: 1px solid var(--glass-border); color: var(--text-primary); width: 40px; height: 40px; border-radius: 6px; cursor: pointer; }
+.backdrop { position: fixed; inset: 0; background: #101319bb; z-index: 100; }
+.positioner { position: fixed; inset: 0; display: flex; justify-content: flex-start; align-items: stretch; z-index: 101; pointer-events: none; }
+.drawer { pointer-events: auto; width: min(300px, 88vw); max-height: 100dvh; overflow-y: auto; background: #242326; color: var(--text-primary); padding: 20px 14px; border-right: 1px solid var(--glass-border); border-radius: 0; }
+.drawerHeading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+.drawerHeading h2 { font-size: 16px; }
+.drawerHeading button { background: transparent; border: 0; color: var(--text-primary); width: 44px; height: 44px; font-size: 28px; cursor: pointer; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 1100px) { .header { gap: 16px; padding: 16px; } .brand { font-size: 18px; } }
+@media (max-width: 900px) { .menu { display: inline-grid; place-items: center; } }
+@media (max-width: 650px) { .header { flex-wrap: wrap; gap: 12px; justify-content: space-between; } .search { order: 3; flex-basis: 100%; } .brand { font-size: 19px; } }

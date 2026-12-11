@@ -1,468 +1,511 @@
 .page {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
+  position:relative;
+  min-width:0;
 }
-
 .main {
-  width: 100%;
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 20px clamp(16px, 4vw, 40px) 64px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-
-  min-width: 0;
+  width:100%;
+  max-width:1040px;
+  margin:0 auto;
+  padding:28px clamp(16px,3vw,36px) 56px;
+  display:flex;
+  flex-direction:column;
+  gap:24px;
+  min-width:0;
 }
-
-/* 공통 카드(규칙, 결과 화면) */
+.intro {
+  padding-bottom:22px;
+  border-bottom:1px solid var(--glass-border);
+}
+.intro .eyebrow {
+  font-size:11px;
+  letter-spacing:.12em;
+  margin:0 0 10px;
+  color:var(--text-muted);
+}
+.intro h1 {
+  font-size:clamp(26px,3vw,34px);
+  line-height:1.4;
+}
+.intro>p:last-child {
+  margin-top:8px;
+  color:var(--text-secondary);
+  font-size:14px;
+  line-height:1.7;
+}
+.card,.gameCard {
+  width:100%;
+  padding:clamp(18px,2.4vw,28px);
+  min-width:0;
+}
 .card {
-  padding: 28px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  max-width: 640px;
-  margin: 0 auto;
-  width: 100%;
+  display:flex;
+  flex-direction:column;
+  gap:18px;
 }
-
 .cardTitle {
-  font-size: 1.2rem;
-  font-weight: 700;
-  padding-bottom: 12px;
-  border-bottom: 2px solid var(--glass-border);
+  font-size:22px;
+  line-height:1.5;
 }
-
 .description {
-  color: var(--text-secondary);
-  font-size: 0.9rem;
-  line-height: 1.6;
+  color:var(--text-secondary);
+  font-size:15px;
+  line-height:1.8;
+  max-width:58ch;
 }
-
 .rules {
-  background: rgba(0, 0, 0, 0.2);
-  border: 2px solid var(--glass-border);
-  border-radius: 0;
-  padding: 16px 18px;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+  padding:6px 0 12px;
+  list-style:none;
 }
-
-.rules h4 {
-  font-size: 0.9rem;
-  margin-bottom: 8px;
+.rules li {
+  border-top:1px solid var(--glass-border);
+  padding-top:16px;
+  color:var(--text-secondary);
+  font-size:14px;
+  line-height:1.7;
 }
-
-.rules ul {
-  list-style: disc;
-  padding-left: 20px;
-  color: var(--text-secondary);
-  font-size: 14px;
-  line-height: 1.8;
+.rules span {
+  flex:none;
+  white-space:nowrap;
+  display:block;
+  color:var(--text-muted);
+  font-family:var(--font-ui),monospace;
+  margin-bottom:8px;
 }
-
+.primaryBtn,.nextBtn {
+  composes:primary from "../../../../components/ui/PixelPrimitives.module.css";
+}
 .primaryBtn {
-  composes: primary from "../../../../components/ui/PixelPrimitives.module.css";
+  align-self:flex-start;
+  min-width:180px;
 }
-
-.spinner {
-  width: 15px;
-  height: 15px;
-  border: 2px solid transparent;
-  border-top: 2px solid currentColor;
-  border-radius: 0;
-  animation: spin 0.8s linear infinite;
+.spinner,.overlaySpinner {
+  display:inline-block;
+  width:16px;
+  height:16px;
+  border:2px solid var(--glass-border);
+  border-top-color:currentColor;
+  border-radius:50%;
+  animation:spin .8s linear infinite;
 }
-
 @keyframes spin {
   to {
-    transform: rotate(360deg);
+    transform:rotate(360deg);
   }
 }
-
-.notice {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  border-radius: 0;
-  background: rgba(244, 135, 122, 0.1);
-  border: 2px solid rgba(244, 135, 122, 0.35);
-  color: #f4877a;
-  font-size: 14px;
-  text-align: center;
-}
-
-.retryBtn {
-  padding: 7px 18px;
-  border: 2px solid rgba(244, 135, 122, 0.5);
-  border-radius: 0;
-  background: rgba(244, 135, 122, 0.16);
-  color: #f4877a;
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: filter 0.15s ease;
-}
-
-.retryBtn:hover {
-  filter: brightness(1.15);
-}
-
-/* 전체 화면 로딩 오버레이 */
 .overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(6, 8, 16, 0.78);
-  backdrop-filter: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  z-index: 1000;
-  color: var(--text-primary);
-  text-align: center;
+  position:absolute;
+  inset:0;
+  z-index:10;
+  background:#191c23e8;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  padding:24px;
+  color:var(--text-primary);
 }
-
 .overlay p {
-  color: var(--text-secondary);
-  font-size: 14px;
+  color:var(--text-secondary);
+  font-size:14px;
 }
-
 .overlaySpinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid var(--glass-border);
-  border-top: 3px solid var(--accent-steam);
-  border-radius: 0;
-  animation: spin 0.9s linear infinite;
-  margin-bottom: 6px;
+  width:28px;
+  height:28px;
 }
-
-/* 라운드 진행 카드 */
-.gameCard {
-  padding: 24px;
+.roundHeader,.roundInfo {
+  display:flex;
+  align-items:center;
+  gap:12px;
 }
-
-.gameLayout {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-  align-items: start;
+.roundHeader {
+  justify-content:space-between;
+  flex-wrap:wrap;
 }
-
-@media (max-width: 860px) {
-  .gameLayout {
-    grid-template-columns: 1fr;
+.roundTitle {
+  font-size:18px;
+  line-height:1.5;
+}
+.roundTitle:focus, .cardTitle:focus { outline:none; }
+.roundCount,.scoreDisplay {
+  font-family:var(--font-ui),monospace;
+  font-size:12px;
+  color:var(--text-secondary);
+  font-variant-numeric:tabular-nums;
+}
+.roundCount {
+  border-left:1px solid var(--glass-border);
+  padding-left:12px;
+}
+.progressBar {
+  height:4px;
+  background:#11171d;
+  margin:16px 0 22px;
+  overflow:hidden;
+  border-radius:2px;
+}
+.progressFill {
+  height:100%;
+  background:var(--text-secondary);
+  transition:width .25s ease;
+}
+.reviewContent {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:16px;
+  align-items:start;
+}
+.reviewCard {
+  padding:20px;
+  min-width:0;
+  border:1px solid var(--glass-border);
+  border-top-width:2px;
+  border-radius:8px;
+  background:#192228;
+}
+.reviewCard h3 {
+  font-size:14px;
+  line-height:1.5;
+  margin-bottom:14px;
+}
+.positive {
+  border-top-color:#c8dfc9;
+}
+.negative {
+  border-top-color:var(--accent-steam);
+}
+.positive h3 {
+  color:#c8dfc9;
+}
+.negative h3 {
+  color:var(--accent-steam);
+}
+.reviewText {
+  color:var(--text-secondary);
+  font-size:14px;
+  line-height:1.8;
+  white-space:pre-line;
+  overflow-wrap:anywhere;
+}
+.translationControls {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 12px;
+  margin-bottom:12px;
+  color:var(--text-secondary);
+  font-size:12px;
+}
+.translationToggle {
+  padding:6px 8px;
+  border:1px solid var(--glass-border);
+  border-radius:4px;
+  background:transparent;
+  color:var(--text-primary);
+  font-family:var(--font-ui),monospace;
+  font-size:12px;
+  cursor:pointer;
+}
+.translationToggle:focus-visible {
+  outline:2px solid var(--accent-steam);
+  outline-offset:4px;
+}
+.reviewCard:has(.reviewDetails) .reviewPreview {
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:6;
+  overflow:hidden;
+}
+.reviewCard:has(.reviewDetails[open]) .reviewPreview {
+  display:none;
+}
+.reviewDetails {
+  margin-top:12px;
+}
+.reviewDetails summary {
+  cursor:pointer;
+  font-size:12px;
+  color:var(--text-secondary);
+  padding:6px 0;
+  list-style:none;
+}
+.reviewDetails summary::-webkit-details-marker {
+  display:none;
+}
+.reviewDetails summary:focus-visible {
+  outline:2px solid var(--accent-steam);
+  outline-offset:4px;
+}
+.reviewDetails[open] {
+  margin-top:0;
+}
+.reviewDetails[open] .reviewText {
+  margin-top:12px;
+}
+.readLess,.reviewDetails[open] .readMore {
+  display:none;
+}
+.reviewDetails[open] .readLess {
+  display:inline;
+}
+.choices {
+  margin-top:26px;
+  padding-top:22px;
+  border-top:1px solid var(--glass-border);
+}
+.choices>h3 {
+  font-size:18px;
+  line-height:1.5;
+  margin-bottom:16px;
+}
+.gameOptions {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:14px;
+}
+.gameOptionCard {
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  padding:0;
+  overflow:hidden;
+  text-align:left;
+  border:1px solid var(--glass-border);
+  border-radius:8px;
+  background:#202a32;
+  color:var(--text-primary);
+  cursor:pointer;
+  font:inherit;
+  transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease;
+}
+.gameOptionCard:focus-visible {
+  outline:2px solid var(--accent-steam);
+  outline-offset:4px;
+}
+@media(hover:hover) and (pointer:fine) {
+  .gameOptionCard:hover:not(:disabled) {
+    transform:translateY(-3px) scale(1.015);
+    border-color:var(--accent-steam);
+    box-shadow:0 8px 20px #080b1029;
   }
 }
-
-.gameLeft,
-.gameRight {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.progressBar {
-  background: rgba(0, 0, 0, 0.25);
-  border-radius: 0;
-  height: 12px;
-  overflow: hidden;
-}
-
-.progressFill {
-  height: 100%;
-  background: var(--accent-steam);
-  border-radius: 0;
-  transition: width 0.4s ease;
-}
-
-.roundInfo {
-  text-align: center;
-}
-
-.roundTitle {
-  font-size: 1.15rem;
-  font-weight: 800;
-}
-
-.scoreDisplay {
-  color: var(--accent-steam);
-  font-weight: 700;
-  font-size: 0.9rem;
-  margin-top: 4px;
-}
-
-.roundSubtitle {
-  color: var(--text-muted);
-  font-size: 14px;
-  margin-top: 4px;
-}
-
-.reviewSection {
-  background: var(--glass-fill);
-  border: 2px solid var(--glass-border);
-  border-radius: 0;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.reviewSectionHeader h3 {
-  font-size: 0.95rem;
-  font-weight: 700;
-}
-
-.reviewSectionHeader p {
-  margin-top: 4px;
-  color: var(--text-muted);
-  font-size: 14px;
-}
-
-.reviewContent {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.reviewCard {
-  border-radius: 0;
-  padding: 12px 14px;
-  border: 2px solid var(--glass-border);
-  background: rgba(0, 0, 0, 0.2);
-}
-
-.reviewCard h4 {
-  font-size: 14px;
-  font-weight: 700;
-  margin-bottom: 6px;
-}
-
-.reviewCard.positive h4 {
-  color: #6bcf7f;
-}
-
-.reviewCard.negative h4 {
-  color: #f4877a;
-}
-
-.reviewText {
-  color: var(--text-secondary);
-  font-size: 14px;
-  line-height: 1.6;
-  white-space: pre-line;
-}
-
-/* 정답,오답 피드백 */
-.answerFeedback {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 0;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.answerFeedback svg {
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-}
-
-.feedbackCorrect {
-  background: rgba(107, 207, 127, 0.14);
-  border: 2px solid rgba(107, 207, 127, 0.4);
-  color: #6bcf7f;
-}
-
-.feedbackIncorrect {
-  background: rgba(244, 135, 122, 0.14);
-  border: 2px solid rgba(244, 135, 122, 0.4);
-  color: #f4877a;
-}
-
-/* 게임 선택 카드 */
-.gameOptions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.gameOptionCard {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  text-align: left;
-  background: var(--glass-fill);
-  border: 2px solid var(--glass-border);
-  border-radius: 0;
-  padding: 10px;
-  cursor: pointer;
-  color: inherit;
-  font: inherit;
-  transition: border-color 0.2s ease, transform 0.15s ease;
-}
-
-.gameOptionCard:hover:not(:disabled) {
-  border-color: var(--accent-steam);
-  transform: translateY(-1px);
-}
-
 .gameOptionCard:disabled {
-  cursor: not-allowed;
+  cursor:default;
 }
-
-.optionSelected {
-  border-color: var(--accent-steam);
-  box-shadow: 0 0 0 2px rgba(225, 193, 131, 0.35);
+.optionSelected,.gameOptionCard.incorrect {
+  border-color:var(--accent-steam);
+  box-shadow:0 0 0 1px var(--accent-steam);
 }
-
 .gameOptionCard.correct {
-  border-color: #6bcf7f;
-  box-shadow: 0 0 0 2px rgba(107, 207, 127, 0.35);
+  border-color:#c8dfc9;
+  box-shadow:0 0 0 1px #c8dfc9;
 }
-
-.gameOptionCard.incorrect {
-  border-color: #f4877a;
-  box-shadow: 0 0 0 2px rgba(244, 135, 122, 0.35);
-}
-
 .optionImage {
-  width: 84px;
-  height: 47px;
-  object-fit: cover;
-  border-radius: 0;
-  flex-shrink: 0;
+  display:block;
+  width:100%;
+  aspect-ratio:16/9;
+  object-fit:cover;
+  background:#151c23;
 }
-
 .optionInfo {
-  min-width: 0;
+  display:flex;
+  align-items:baseline;
+  gap:10px;
+  padding:15px 13px;
+  width:100%;
+  min-width:0;
 }
-
+.optionNumber {
+  font-size:11px;
+  font-family:var(--font-ui),monospace;
+  color:var(--text-muted);
+  flex:none;
+}
 .optionTitle {
-  font-size: 0.88rem;
-  font-weight: 700;
+  font-size:14px;
+  font-weight:700;
+  line-height:1.6;
+  overflow-wrap:anywhere;
 }
-
-.optionDescription {
-  color: var(--text-muted);
-  font-size: 12px;
-  margin-top: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+.optionMark {
+  flex:none;
+  align-self:center;
+  margin-left:auto;
+  width:18px;
+  height:18px;
 }
-
+.correct .optionMark {
+  color:#c8dfc9;
+}
+.incorrect .optionMark {
+  color:var(--accent-steam);
+}
+.answerArea {
+  margin-top:18px;
+  min-height:48px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+}
+.answerHint {
+  color:var(--text-muted);
+  font-size:13px;
+  line-height:1.7;
+}
+.answerFeedback {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  font-size:14px;
+  line-height:1.7;
+  min-width:0;
+}
+.answerFeedback svg {
+  width:20px;
+  height:20px;
+  flex:none;
+}
+.feedbackCorrect {
+  color:#c8dfc9;
+}
+.feedbackIncorrect {
+  color:var(--accent-steam);
+}
 .nextBtn {
-  composes: primary from "../../../../components/ui/PixelPrimitives.module.css";
-  align-self: center;
-  background: var(--btn-violet);
+  flex-shrink:0;
 }
-
-/* 결과 화면 */
+.notice {
+  padding:12px 16px;
+  margin:12px 0;
+  border:1px solid var(--accent-steam);
+  border-radius:6px;
+  color:var(--text-primary);
+  font-size:14px;
+  line-height:1.7;
+}
+.retryBtn {
+  border:1px solid var(--glass-border);
+  padding:6px 12px;
+  margin-top:8px;
+  color:inherit;
+  background:var(--glass-fill);
+  cursor:pointer;
+}
 .resultHeader {
-  text-align: center;
-  padding-bottom: 6px;
+  padding:8px 0 22px;
+  border-bottom:1px solid var(--glass-border);
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:16px;
 }
-
 .finalScore {
-  font-size: 2.2rem;
-  font-weight: 800;
+  font-size:clamp(36px,5vw,52px);
+  font-family:var(--font-ui),monospace;
+  line-height:1.4;
 }
-
 .grade {
-  font-size: 1.5rem;
-  font-weight: 700;
-  margin-top: 4px;
+  font-size:22px;
+  color:var(--text-secondary);
 }
-
-.gradeA {
-  color: #6bcf7f;
+.gradeA,.gradeB,.gradeC,.gradeD {
+  color:var(--text-secondary);
 }
-
-.gradeB {
-  color: var(--accent-steam);
-}
-
-.gradeC {
-  color: #f5b046;
-}
-
-.gradeD {
-  color: #f4877a;
-}
-
 .accuracy {
-  color: var(--text-secondary);
-  font-size: 0.9rem;
-  margin-top: 4px;
+  color:var(--text-secondary);
+  font-size:14px;
+  margin-left:auto;
 }
-
 .roundResults {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 320px;
-  overflow-y: auto;
-  padding-right: 4px;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
 }
-
 .roundResultRow {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: 0;
-  border: 2px solid var(--glass-border);
-  background: rgba(0, 0, 0, 0.18);
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:16px;
+  border:1px solid var(--glass-border);
+  border-radius:6px;
+  background:#192228;
+  min-width:0;
 }
-
 .roundNumber {
-  font-weight: 700;
-  font-size: 14px;
-  min-width: 68px;
+  font-size:12px;
+  flex-shrink:0;
 }
-
 .roundResultDetails {
-  flex: 1;
-  color: var(--text-secondary);
-  font-size: 14px;
-  line-height: 1.5;
+  color:var(--text-secondary);
+  font-size:13px;
+  line-height:1.7;
+  flex:1;
+  min-width:0;
+  overflow-wrap:anywhere;
 }
-
 .resultIcon {
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
+  width:18px;
+  height:18px;
+  flex:none;
 }
-
-.resultIcon svg {
-  width: 100%;
-  height: 100%;
+.resultIcon svg,.optionMark svg {
+  width:100%;
+  height:100%;
 }
-
-.roundResultRow.feedbackCorrect .resultIcon {
-  color: #6bcf7f;
+@media(max-width:600px) {
+  .main {
+    padding-top:20px;
+    gap:20px;
+  }
+  .reviewContent,.gameOptions,.rules,.roundResults {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .reviewCard {
+    padding:16px;
+  }
+  .optionInfo {
+    padding:14px;
+  }
+  .rules {
+    gap:16px;
+  }
+  .rules li {
+    display:flex;
+    align-items:baseline;
+    gap:14px;
+    padding-top:12px;
+  }
+  .rules span {
+    margin:0;
+  }
+  .answerArea {
+    flex-direction:column;
+    align-items:stretch;
+    gap:14px;
+  }
+  .primaryBtn {
+    align-self:stretch;
+  }
+  .scoreDisplay {
+    font-size:11px;
+  }
+  .accuracy {
+    margin-left:0;
+  }
 }
-
-.roundResultRow.feedbackIncorrect .resultIcon {
-  color: #f4877a;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .primaryBtn,
-  .spinner,
-  .overlaySpinner,
-  .progressFill,
-  .gameOptionCard,
-  .nextBtn {
-    transition: none;
-    animation: none;
+@media(prefers-reduced-motion:reduce) {
+  .spinner,.overlaySpinner {
+    animation:none;
+  }
+  .progressFill,.gameOptionCard {
+    transition:none;
+  }
+  .gameOptionCard:hover:not(:disabled) {
+    transform:none;
   }
 }

@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
-import Header from '@/components/Header';
 import SteamIdGuide from '@/components/SteamIdGuide';
 import WorkshopIntro from '@/components/WorkshopIntro';
 import type { Locale } from '@/lib/i18n/locales';
@@ -55,7 +54,7 @@ export default function LibraryWorkbench({ locale }: { locale: Locale }) {
       {error ? <p id="library-input-error" role="alert" className={styles.error}>{error}{cooldown.remaining ? ` ${cooldown.remaining} ${c.wait}` : ''}</p> : null}
     </section>
   );
-  return <><Header /><main className={styles.page}>
+  return <><main className={styles.page}>
     <WorkshopIntro compact place="archive" title={c.title} subtitle={c.subtitle} />
     {result ? <details ref={editInputRef} className={styles.editInput}><summary>{c.other}</summary>{inputPanel}</details> : inputPanel}
     {result ? <>

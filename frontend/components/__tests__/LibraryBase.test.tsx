@@ -13,7 +13,8 @@ describe('interactive genre base', () => {
   it('renders the racing garage and navigates all places by keyboard without court copy', () => {
     render(<LibraryBase data={data(profile)} locale="ko" />);
     expect(screen.getByRole('heading', { name: '트로피 차고' })).toBeInTheDocument();
-    expect(document.querySelector('img')?.getAttribute('src')).toBe('/images/library/racing.webp');
+    expect(document.querySelector('picture img')?.getAttribute('src')).toBe('/images/library/places/racing.webp');
+    expect(document.querySelector('picture source')).toHaveAttribute('srcset', '/images/library/places/racing-mobile.webp');
     expect(screen.queryByText(fixture.shared.verdict.crime.text)).not.toBeInTheDocument();
     const warehouse = screen.getByRole('tab', { name: /수집품 창고/ });
     fireEvent.keyDown(warehouse, { key: 'ArrowRight' });

@@ -1,9 +1,9 @@
 package SteamGame.recommend.domain.guess.service;
 
 import SteamGame.recommend.domain.game.entity.Game;
-import SteamGame.recommend.domain.game.entity.Review;
+import SteamGame.recommend.domain.guess.repository.ReviewQuizRepository;
+import SteamGame.recommend.domain.guess.repository.ReviewQuizRepository.Candidate;
 import SteamGame.recommend.domain.game.repository.GameRepository;
-import SteamGame.recommend.domain.game.repository.ReviewRepository;
 import SteamGame.recommend.domain.recommendation.service.InMemoryCacheService;
 import SteamGame.recommend.domain.tag.repository.TagRepository;
 import SteamGame.recommend.domain.guess.dto.*;
@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
 public class GuessService {
 
     private final GameRepository gameRepository;
-    private final ReviewRepository reviewRepository;
+    private final ReviewQuizRepository quizRepository;
     private final TagRepository tagRepository;
     private final InMemoryCacheService cacheService;
 
@@ -32,24 +32,23 @@ public class GuessService {
     private static final String SESSION_KEY_PREFIX = "review_guess:";
 
     public GuessService(GameRepository gameRepository,
-                        ReviewRepository reviewRepository,
+                        ReviewQuizRepository quizRepository,
                         TagRepository tagRepository,
                         InMemoryCacheService cacheService) {
         this.gameRepository = gameRepository;
-        this.reviewRepository = reviewRepository;
+        this.quizRepository = quizRepository;
         this.tagRepository = tagRepository;
         this.cacheService = cacheService;
     }
 
     @Transactional(readOnly = true)
-    public ReviewGuessStartResponseDTO startGame() {
+    public ReviewGuessStartResponseDTO startGame(String lang) {
         log.info("Starting review guess game");
 
-        List<ReviewGuessRoundDTO> rounds = generateGameRounds();
+        List<ReviewGuessRoundDTO> rounds = generateGameRounds("ko".equals(lang));
 
         if (rounds.size() < TOTAL_ROUNDS) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-                    "Could not generate enough game rounds");
+            throw new ReviewGuessPoolNotReadyException();
         }
 
         String sessionId = UUID.randomUUID().toString();
@@ -189,78 +188,36 @@ public class GuessService {
         );
     }
 
-    // Generate 7 rounds
-    private List<ReviewGuessRoundDTO> generateGameRounds() {
+    // 승인된 스냅샷만 사용해 원본 리뷰가 우회 출제되지 않게 한다
+    private List<ReviewGuessRoundDTO> generateGameRounds(boolean korean) {
         List<ReviewGuessRoundDTO> rounds = new ArrayList<>();
         Set<Long> usedGameIds = new HashSet<>();
-        // 본문과 이미지를 갖춘 정답 후보를 한 번 뽑아 두고 라운드마다 앞에서부터 시도한다
-        List<Game> candidates = gameRepository.findReviewGuessCandidates(MIN_REVIEW_COUNT);
-        // 후보 리뷰는 한 번에 읽고, 라운드를 못 만든 후보는 다음 라운드에서 다시 시도하지 않는다
-        Map<Long, Review> reviewByAppid = candidates.isEmpty() ? Map.of()
-                : reviewRepository.findByAppidIn(candidates.stream().map(Game::getAppid).toList())
-                        .stream()
-                        .collect(Collectors.toMap(Review::getAppid, r -> r, (a, b) -> a));
-        Set<Long> rejectedIds = new HashSet<>();
-
-        for (int i = 0; i < TOTAL_ROUNDS; i++) {
-            try {
-                ReviewGuessRoundDTO round = generateSingleRound(candidates, reviewByAppid, usedGameIds, rejectedIds);
-                if (round != null) {
-                    rounds.add(round);
-                    // Record used games
-                    round.getGameOptions().forEach(game -> usedGameIds.add(game.getAppid()));
-                }
-            } catch (Exception e) {
-                log.warn("Failed to generate round {}: {}", i, e.getMessage());
-            }
+        List<Candidate> candidates = quizRepository.findApprovedCandidates();
+        Set<Long> candidateIds = candidates.stream().map(c -> c.game().getAppid()).collect(Collectors.toSet());
+        for (Candidate candidate : candidates) {
+            Game correctGame = candidate.game();
+            if (usedGameIds.contains(correctGame.getAppid())) continue;
+            List<Game> similarGames = selectSimilarGames(correctGame, usedGameIds, candidateIds);
+            if (similarGames.size() < 2) continue;
+            List<ReviewGuessGameDTO> options = new ArrayList<>();
+            options.add(convertToGameDTO(correctGame));
+            similarGames.forEach(game -> options.add(convertToGameDTO(game)));
+            Collections.shuffle(options);
+            rounds.add(new ReviewGuessRoundDTO(rounds.size(),
+                    korean ? candidate.positiveTextKo() : candidate.positiveText(),
+                    korean ? candidate.negativeTextKo() : candidate.negativeText(),
+                    options, correctGame.getAppid(), korean,
+                    korean ? candidate.positiveText() : null,
+                    korean ? candidate.negativeText() : null));
+            options.forEach(game -> usedGameIds.add(game.getAppid()));
+            if (rounds.size() == TOTAL_ROUNDS) break;
         }
-
         return rounds;
-    }
-
-    // Generate single round
-    // 한 후보로 라운드를 못 만들면 다음 후보를 시도하고, 후보를 다 쓰면 null 을 돌려준다
-    private ReviewGuessRoundDTO generateSingleRound(List<Game> candidates, Map<Long, Review> reviewByAppid,
-                                                    Set<Long> usedGameIds, Set<Long> rejectedIds) {
-        for (Game correctGame : candidates) {
-            if (usedGameIds.contains(correctGame.getAppid()) || rejectedIds.contains(correctGame.getAppid())) {
-                continue;
-            }
-
-            Review correctReview = reviewByAppid.get(correctGame.getAppid());
-            if (correctReview == null
-                    || isBlank(correctReview.getPositiveReviewText())
-                    || isBlank(correctReview.getNegativeReviewText())) {
-                rejectedIds.add(correctGame.getAppid());
-                continue;
-            }
-
-            List<Game> similarGames = selectSimilarGames(correctGame, usedGameIds);
-            if (similarGames.size() < 2) {
-                rejectedIds.add(correctGame.getAppid());
-                continue;
-            }
-
-            // Create game options (correct answer + 2 similar games)
-            List<ReviewGuessGameDTO> gameOptions = new ArrayList<>();
-            gameOptions.add(convertToGameDTO(correctGame));
-            similarGames.forEach(game -> gameOptions.add(convertToGameDTO(game)));
-            Collections.shuffle(gameOptions);
-
-            return new ReviewGuessRoundDTO(
-                    0, // roundIndex will be set later
-                    correctReview.getPositiveReviewText(),
-                    correctReview.getNegativeReviewText(),
-                    gameOptions,
-                    correctGame.getAppid()
-            );
-        }
-        return null;
     }
 
     // Select games with similar tags
     // 보기에도 이미지가 필요하므로 이미지 없는 게임은 거른다
-    private List<Game> selectSimilarGames(Game correctGame, Set<Long> usedGameIds) {
+    private List<Game> selectSimilarGames(Game correctGame, Set<Long> usedGameIds, Set<Long> candidateIds) {
         List<String> correctGameTags = tagRepository.findTagNamesByAppIds(List.of(correctGame.getAppid()));
 
         List<Game> pool;
@@ -283,10 +240,15 @@ public class GuessService {
             );
         }
 
+        Set<Long> optionIds = new HashSet<>();
         return pool.stream()
                 .filter(game -> !usedGameIds.contains(game.getAppid())
                         && !game.getAppid().equals(correctGame.getAppid())
-                        && !isBlank(game.getImageUrl()))
+                        && !isBlank(game.getImageUrl())
+                        && !isBlank(game.getName())
+                        && optionIds.add(game.getAppid()))
+                // 작은 승인 풀의 정답을 오답으로 먼저 소모하지 않도록 다른 게임을 우선한다
+                .sorted(Comparator.comparing(game -> candidateIds.contains(game.getAppid())))
                 .limit(2)
                 .collect(Collectors.toList());
     }
@@ -311,6 +273,9 @@ public class GuessService {
         clientRound.setPositiveReview(round.getPositiveReview());
         clientRound.setNegativeReview(round.getNegativeReview());
         clientRound.setGameOptions(round.getGameOptions());
+        clientRound.setMachineTranslated(round.isMachineTranslated());
+        clientRound.setPositiveReviewOriginal(round.getPositiveReviewOriginal());
+        clientRound.setNegativeReviewOriginal(round.getNegativeReviewOriginal());
         // Do not set correctAnswerId
         return clientRound;
     }
