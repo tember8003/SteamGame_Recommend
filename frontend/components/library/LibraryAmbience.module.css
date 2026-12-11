@@ -1,0 +1,19 @@
+.ambience { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
+.lampGlow { opacity: .08; animation: lampBreath 11s ease-in-out infinite alternate; }
+.fireGlow { animation-duration: 7s; }
+.screenLight { opacity: .025; animation: phosphorBreath 9s ease-in-out infinite alternate; }
+.refreshBand { opacity: 0; animation: screenRefresh 14s linear infinite; }
+.ambience[data-motion='paused'] :is(.lampGlow, .screenLight, .refreshBand) { animation-play-state: paused; }
+
+@keyframes lampBreath { from { opacity: .07; } to { opacity: .16; } }
+@keyframes phosphorBreath { from { opacity: .02; } to { opacity: .07; } }
+@keyframes screenRefresh {
+  0% { opacity: 0; transform: translateY(0); }
+  15%, 75% { opacity: .07; }
+  100% { opacity: 0; transform: translateY(var(--screen-travel)); }
+}
+
+@media (max-width: 800px), (prefers-reduced-motion: reduce), (prefers-reduced-data: reduce) {
+  .ambience { display: none; }
+  .lampGlow, .screenLight, .refreshBand { animation: none; }
+}
