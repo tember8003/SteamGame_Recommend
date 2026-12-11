@@ -6,6 +6,21 @@ export interface Point {
   y: number
 }
 
+// 이미지와 아래쪽 라벨이 기존 게임을 가리지 않도록 가까운 빈 자리를 먼저 고른다
+export function findOpenPosition(preferred: Point, occupied: readonly Point[]): Point {
+  const isFree = (point: Point) => occupied.every(other => Math.abs(point.x - other.x) >= 150 || Math.abs(point.y - other.y) >= 96)
+  if (isFree(preferred)) return preferred
+  for (let radius = 24; radius <= 576; radius += 24) {
+    for (let step = 0; step < 16; step++) {
+      const angle = step * Math.PI / 8
+      const point = { x: preferred.x + radius * Math.cos(angle), y: preferred.y + radius * Math.sin(angle) }
+      if (isFree(point)) return point
+    }
+  }
+  // 밀집된 연결망에서도 탐색 횟수를 제한하고 반드시 겹치지 않는 자리를 반환한다
+  return { x: Math.max(preferred.x, ...occupied.map(point => point.x)) + 150, y: preferred.y }
+}
+
 // 중심을 둘러싼 원 위에 count 개를 같은 간격으로 놓는다, 첫 노드는 중심 바로 위에 두고 시계 방향으로 돈다
 export function ringPositions(center: Point, count: number, radius: number): Point[] {
   return Array.from({ length: count }, (_, i) => {

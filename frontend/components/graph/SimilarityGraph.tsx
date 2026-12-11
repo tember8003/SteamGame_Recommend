@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import cytoscape from "cytoscape";
+import { storefrontGames } from '@/lib/storefront';
 import GlassPanel from "@/components/ui/GlassPanel";
 import { useT } from "@/lib/i18n/useT";
 import { graphNeighbors, graphSearch } from "@/lib/api";
@@ -10,6 +11,7 @@ import {
   angleBetween,
   edgeId,
   fanPositions,
+  findOpenPosition,
   hasEdge,
   pickChildren,
   ringPositions,
@@ -26,9 +28,9 @@ const BRANCH_COUNT = 3;
 // 비슷한 게임이 몰린 쪽은 가까운 이웃이 이미 화면에 있어 8개만 받으면 3개를 못 채운다
 const BRANCH_FETCH = 15;
 const RING_RADIUS = 190;
-const BRANCH_LENGTH = 150;
+const BRANCH_LENGTH = 230;
 // 가지 하나에서 이웃한 자식끼리 벌리는 각도(라디안), 너무 넓으면 옆 가지와 겹친다
-const BRANCH_STEP = 0.42;
+const BRANCH_STEP = 0.46;
 const GROW_MS = 550;
 // 첫 겹이 거의 다 퍼진 뒤에 바깥 가지가 이어서 퍼지게 늦춘다
 const BRANCH_DELAY_MS = 350;
@@ -42,35 +44,35 @@ const CY_STYLE: cytoscape.StylesheetJson = [
     selector: "node",
     style: {
       label: "data(name)",
-      color: "#f2e7cb",
+      color: "#f3e7d6",
       "font-family": "Village Galmuri, sans-serif",
-      "font-size": "15px",
-      "font-weight": "bold",
-      shape: "rectangle",
+      "font-size": "13px",
+      "font-weight": "normal",
+      shape: "round-rectangle",
       "text-valign": "bottom",
       "text-margin-y": 5,
       "text-wrap": "ellipsis",
       "text-max-width": "140px",
-      width: 48,
-      height: 48,
-      "background-color": "#21383b",
+      width: 96,
+      height: 54,
+      "background-color": "#242b32",
       "background-fit": "cover",
-      "border-width": 3,
-      "border-color": "#a28a60",
+      "border-width": 1,
+      "border-color": "#75695e",
     },
   },
   { selector: "node[image]", style: { "background-image": "data(image)" } },
   {
     selector: "node.center",
-    style: { "border-color": "#e1c183", "border-width": 4, width: 60, height: 60 },
+    style: { "border-color": "#de896a", "border-width": 2, width: 128, height: 72 },
   },
   {
     selector: "node.outer",
-    style: { width: 40, height: 40, "font-size": "14px", "text-max-width": "120px", color: "#d0c9b7" },
+    style: { width: 80, height: 45, "font-size": "12px", "text-max-width": "96px", color: "#c6bfb6" },
   },
   {
     selector: "edge",
-    style: { width: 2, "line-color": "#a6c6b1", opacity: 0.55, "curve-style": "straight" },
+    style: { width: 2, "line-color": "#a9bfae", opacity: 0.4, "curve-style": "straight" },
   },
   // Gemini 유사도는 대부분 0.6 위에 몰려 있어 그 구간을 굵기 차이로 쓴다, 범위 밖 값은 양 끝으로 붙는다
   { selector: "edge.ring", style: { width: "mapData(similarity, 0.6, 1, 1, 2.2)", opacity: 0.7 } },
@@ -81,13 +83,13 @@ const CY_STYLE: cytoscape.StylesheetJson = [
     selector: "node.hovered",
     style: {
       "text-max-width": "400px",
-      "font-size": "16px",
-      color: "#f2e7cb",
-      "text-background-color": "#102329",
+      "font-size": "14px",
+      color: "#f3e7d6",
+      "text-background-color": "#242b32",
       "text-background-opacity": 0.85,
       "text-background-padding": "4px",
-      "text-background-shape": "rectangle",
-      "border-color": "#e1c183",
+      "text-background-shape": "roundrectangle",
+      "border-color": "#f5d8ae",
       "z-index": 999,
     },
   },
@@ -233,7 +235,8 @@ export default function SimilarityGraph() {
       if (!nb) return;
       const data: cytoscape.NodeDataDefinition = { id: nid, name: nb.name };
       addNodeData(data, nb.image);
-      homeRef.current.set(nid, homes[i]);
+      const home = findOpenPosition(homes[i], [...homeRef.current.values()]);
+      homeRef.current.set(nid, home);
       fromRef.current.set(nid, parentId);
       add.push({ group: "nodes", data, classes: edgeClass === "ring" ? "" : "outer", position: { ...start } });
       add.push({
@@ -411,6 +414,7 @@ export default function SimilarityGraph() {
     });
     cy.on("dragpan scrollzoom pinchzoom", () => { interactionRef.current += 1; });
     cyRef.current = cy;
+    void document.fonts?.load('13px "Village Galmuri"').then(() => { if (cyRef.current === cy) cy.style().update(); });
     let size = { width: cy.width(), height: cy.height() };
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
       const zoom = cy.zoom();
@@ -540,7 +544,7 @@ export default function SimilarityGraph() {
   }, [expanded]);
 
   return (
-    <div ref={viewRef} className={`${styles.body} ${expanded ? styles.expanded : ""}`} role="region" aria-label={t("graph.title")} onKeyDown={(event) => {
+    <div ref={viewRef} className={`${styles.body} ${expanded ? styles.expanded : ""}`} data-graph-expanded={expanded} role="region" aria-label={t("graph.title")} onKeyDown={(event) => {
       if (event.key === "Escape") setExpanded(false);
     }}>
       <GlassPanel as="div" className={styles.toolbar}>
@@ -598,10 +602,21 @@ export default function SimilarityGraph() {
           if (directions[event.key]) { event.preventDefault(); interactionRef.current += 1; cy.stop(true, false); cy.panBy(directions[event.key]); }
           else if (["+", "=", "-", "0"].includes(event.key)) { event.preventDefault(); if (event.key === "0") fitAll(); else zoomBy(event.key === "-" ? 1 / 1.25 : 1.25); }
         }} />
+        {!nodes.length && <div className={styles.empty}>
+          <span className={styles.emptyMark} aria-hidden="true">✦</span>
+          <h2>{t('graph.emptyTitle')}</h2>
+          <p>{t('graph.emptyDescription')}</p>
+          <div className={styles.starters}>{storefrontGames.slice(0, 3).map(game => <button type="button" key={game.appid} className={styles.starter} onClick={() => selectSuggestion({ appid: game.appid, name: game.name, image: game.headerImage })}>
+            {/* 원본 Steam 이미지를 그래프 시작점으로 사용한다 */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={game.headerImage} alt="" loading="lazy" /><span>{game.name}</span>
+          </button>)}</div>
+        </div>}
         {hintVisible ? (
           <div className={styles.hint}>{t("graph.hint")}</div>
         ) : null}
       </div>
+      <div className={styles.legend} aria-label={t('graph.legend')}><span><i aria-hidden="true" />{t('graph.startGame')}</span><span><i aria-hidden="true" />{t('graph.relatedGame')}</span></div>
       {nodes.length ? <div className={styles.nodePicker}>
         <label htmlFor="graph-game">{t("graph.selectGame")}</label>
         <select id="graph-game" value={selectedId} onChange={(event) => {
