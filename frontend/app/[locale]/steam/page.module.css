@@ -1,19 +1,18 @@
 .page { min-height: 100svh; }
 .main { width: 100%; max-width: 1200px; margin: 0 auto; padding: 20px clamp(16px, 4vw, 40px) 64px; }
 .section { margin-top: 36px; }
-.placeHeading { display: flex; align-items: center; gap: 24px; padding: 16px 24px; margin-bottom: 20px; border-bottom: 4px solid var(--wood-light); background: var(--panel-deep); box-shadow: 4px 4px var(--pixel-shadow); }
-.placeHeading img { width: 120px; height: 90px; object-fit: contain; image-rendering: pixelated; }
-.placeIndex { color: var(--accent-steam); font-size: 12px; }
-.placeHeading h2 { font-size: 24px; font-weight: 700; line-height: 1.5; }
-.placeDescription { color: var(--text-secondary); font-size: 14px; margin-top: 6px; }
-.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.intro { padding: 8px 0 24px; border-bottom: 1px solid var(--glass-border); }
+.intro h1 { font-size: clamp(26px, 3vw, 34px); line-height: 1.4; }
+.intro p { color: var(--text-secondary); font-size: 14px; line-height: 1.7; margin-top: 10px; }
+.sectionTitle { font-size: 20px; line-height: 1.5; margin-bottom: 14px; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .card { min-width: 0; transition: transform 120ms; }
-.card:hover { transform: translateY(-3px); border-color: var(--wood-light); }
-.cardLink { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 208px; padding: 24px; gap: 12px; }
-.cardNumber { color: var(--accent-steam); font-size: 12px; }
+.card:hover { transform: translateY(-3px); border-color: var(--accent-steam); }
+.cardLink { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 176px; padding: 20px; gap: 10px; }
+.cardLink:focus-visible { outline: 2px solid var(--accent-steam); outline-offset: 3px; border-radius: inherit; }
 .cardTitle { font-size: 20px; line-height: 1.5; word-break: keep-all; }
 .cardDesc { flex: 1; color: var(--text-secondary); font-size: 14px; line-height: 1.8; }
-.cta { align-self: flex-start; display: inline-flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 40px; padding: 6px 12px; border: 2px solid var(--wood-dark); background: var(--btn-steam); color: var(--button-ink); font-size: 14px; font-weight: 700; box-shadow: 3px 3px var(--pixel-shadow); }
+.cta { align-self: flex-start; display: inline-flex; align-items: center; gap: 12px; min-height: 28px; color: var(--accent-steam); font-size: 14px; font-weight: 700; }
 @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .grid { grid-template-columns: minmax(0, 1fr); } .placeHeading { gap: 12px; padding: 16px; align-items: start; } .placeHeading img { width: 76px; height: 70px; } .placeHeading h2 { font-size: 20px; } .cardLink { min-height: 180px; padding: 20px; } }
+@media (max-width: 600px) { .grid { grid-template-columns: minmax(0, 1fr); } .cardLink { min-height: 150px; } }
 @media (prefers-reduced-motion: reduce) { .card { transition: none; } .card:hover { transform: none; } }

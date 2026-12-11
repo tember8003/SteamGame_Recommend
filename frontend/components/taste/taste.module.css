@@ -1,6 +1,6 @@
 /* Hallmark custom: night-village player atlas; preserve the user's pixel art, thick borders and Galmuri. */
 /* Critique: character portraits lead; short copy and quiet controls preserve the night-village atmosphere. */
-.page { min-height: 100svh; color: var(--taste-paper); font-family: var(--taste-font); background: var(--taste-bg); }
+.page { min-height: 0; color: var(--taste-paper); font-family: var(--taste-font); background: var(--taste-bg); }
 .headerShell { max-width: 1280px; margin-inline: auto; }
 .main { width: 100%; max-width: 1280px; margin-inline: auto; padding: 16px 32px 48px; }
 .breadcrumb { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 36px; color: var(--taste-muted); font-size: 13px; }
@@ -11,7 +11,7 @@
 .bookSeal { flex: 0 0 auto; display: grid; place-items: center; width: 72px; height: 80px; color: var(--taste-gold); border: 4px double var(--taste-wood); font-size: 28px; font-weight: 700; box-shadow: 4px 4px var(--taste-edge); }
 .controls { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 24px; margin-block: 28px 20px; }
 .searchLabel { display: grid; gap: 8px; flex: 1 1 300px; max-width: 400px; color: var(--taste-muted); font-size: 12px; }
-.searchLabel input, .shareStatus input { width: 100%; min-height: 48px; border: 2px solid var(--taste-wood); padding: 12px 16px; border-radius: 0; background: var(--taste-field); color: var(--taste-paper); font-size: 14px; }
+.searchLabel input, .shareStatus input { width: 100%; min-height: 48px; border: 2px solid var(--taste-wood); padding: 12px 16px; border-radius: 6px; background: var(--taste-field); color: var(--taste-paper); font-size: 14px; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; }
 .filters button { min-height: 44px; padding: 8px 12px; font-size: 13px; font-weight: 700; color: var(--taste-muted); background: var(--taste-panel); border: 2px solid var(--taste-grid); cursor: pointer; }
 .filters button[aria-pressed="true"] { color: var(--taste-dark-ink); background: var(--taste-gold); border-color: var(--taste-gold-light); box-shadow: 2px 2px var(--taste-edge); }
@@ -38,7 +38,7 @@
 .empty { display: grid; justify-items: center; gap: 16px; padding: 72px 24px; border: 2px dashed var(--taste-wood); text-align: center; }
 .empty h2 { font-size: 22px; }
 .empty p { color: var(--taste-muted); }
-.primaryButton, .secondaryButton { display: inline-flex; justify-content: center; align-items: center; min-height: 48px; padding: 12px 20px; border: 3px solid var(--taste-wood); border-radius: 0; font-size: 14px; line-height: 1.6; font-weight: 700; cursor: pointer; }
+.primaryButton, .secondaryButton { display: inline-flex; justify-content: center; align-items: center; min-height: 48px; padding: 12px 20px; border: 3px solid var(--taste-wood); border-radius: 6px; font-size: 14px; line-height: 1.6; font-weight: 700; cursor: pointer; }
 .primaryButton { color: var(--taste-dark-ink); background: var(--taste-gold); box-shadow: inset 0 3px var(--taste-gold-light), 4px 4px var(--taste-edge); }
 .secondaryButton { color: var(--taste-paper); background: var(--taste-panel); }
 .primaryButton:hover, .secondaryButton:hover { border-color: var(--taste-gold-light); }

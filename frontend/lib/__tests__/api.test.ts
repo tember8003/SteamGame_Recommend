@@ -346,13 +346,13 @@ describe('choice', () => {
 })
 
 describe('review-guess', () => {
-  it('reviewGuessStart 는 빈 바디로 POST 한다', async () => {
+  it.each(['ko', 'en'] as const)('reviewGuessStart 는 %s 언어와 빈 바디로 POST 한다', async (locale) => {
     const startResponse = { sessionId: 'abc', rounds: [] }
     const fetchMock = stubFetchOnce(startResponse)
 
-    const result = await reviewGuessStart()
+    const result = await reviewGuessStart(locale)
 
-    expect(fetchMock).toHaveBeenCalledWith(`${API_BASE}/api/review-guess/start`, {
+    expect(fetchMock).toHaveBeenCalledWith(`${API_BASE}/api/review-guess/start?lang=${locale}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),

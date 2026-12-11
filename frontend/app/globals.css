@@ -1,74 +1,57 @@
-@font-face {
-  font-family: "Village Galmuri";
-  src: url("/fonts/galmuri/Galmuri11.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Village Galmuri";
-  src: url("/fonts/galmuri/Galmuri11-Bold.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
+@import '@seed-design/css/base.css';
+@import '@seed-design/css/recipes/action-button.css';
+@import '@seed-design/css/recipes/dialog.css';
+@font-face { font-family: 'Village Galmuri'; src: url('/fonts/galmuri/Galmuri11.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Village Galmuri'; src: url('/fonts/galmuri/Galmuri11-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Store Galmuri14'; src: url('/fonts/galmuri/Galmuri14.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'NEXON Lv1 Gothic'; src: url('/fonts/nexon-lv1/NEXONLv1Gothic-Regular.otf') format('opentype'); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: 'NEXON Lv1 Gothic'; src: url('/fonts/nexon-lv1/NEXONLv1Gothic-Bold.otf') format('opentype'); font-style: normal; font-weight: 700; font-display: swap; }
 :root {
-  --bg-base: #10232b;
-  --text-primary: #f2e7cb;
-  --text-secondary: #d0c9b7;
-  --text-muted: #afb6aa;
-  --accent-steam: #e1c183;
-  --accent-violet: #a6c6b1;
-  --glass-fill: #1c3035;
-  --glass-border: #6c624d;
-  --glass-blur: 0px;
-  --btn-steam: #dfc899;
-  --btn-violet: #aac1ad;
-  --button-ink: #25302c;
-  --panel-deep: #182c32;
-  --field-fill: #102329;
-  --pixel-edge: #101c20;
-  --pixel-shadow: #09171d;
-  --wood-dark: #574939;
-  --wood-light: #a28a60;
-  --radius-card: 0px;
-  --radius-btn: 0px;
-  --radius-pill: 0px;
+  --font-ui: 'Village Galmuri', sans-serif;
+  --font-heading: 'Store Galmuri14', 'Village Galmuri', sans-serif;
+  --font-body: 'NEXON Lv1 Gothic', Arial, sans-serif;
+  --bg-base: #242326;
+  --profile-panel: rgba(34, 32, 36, .91);
+  --text-primary: #f3e7d6;
+  --text-secondary: #c6bfb6;
+  --text-muted: #b2aaa4;
+  --accent-steam: #de896a;
+  --accent-cream: #f5d8ae;
+  --accent-violet: #c8dfc9;
+  --glass-fill: #242b32;
+  --glass-border: #d5b79b38;
+  --glass-blur: 8px;
+  --btn-steam: #de896a;
+  --btn-violet: #c8dfc9;
+  --button-ink: #241d1a;
+  --panel-deep: #252a30;
+  --field-fill: #242326;
+  --pixel-edge: #d5b79b38;
+  --pixel-shadow: transparent;
+  --wood-dark: #716054;
+  --wood-light: #aa9580;
+  --radius-card: 10px;
+  --radius-btn: 6px;
+  --radius-pill: 5px;
+  color-scheme: dark;
 }
-
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+:root[data-seed-color-mode='dark-only'] {
+  --seed-color-bg-brand-solid: #de896a;
+  --seed-color-bg-brand-solid-pressed: #c9795b;
+  --seed-color-fg-brand: #de896a;
+  --seed-color-fg-neutral: #f3e7d6;
+  --seed-color-fg-brand-contrast: #241d1a;
 }
-
-html,
-body {
-  max-width: 100vw;
-}
-
-body {
-  min-height: 100vh;
-  color: var(--text-primary);
-  background: var(--bg-base);
-  font-family: "Village Galmuri", var(--font-gmarket-sans), sans-serif;
-  font-synthesis: none;
-  line-height: 1.7;
-  isolation: isolate;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { max-width: 100%; }
+body { min-height: 100vh; color: var(--text-primary); background: var(--bg-base); font-family: var(--font-body); line-height: 1.6; isolation: isolate; -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-decoration: none; }
 button, input, textarea, select { font-family: inherit; }
 button, input, textarea, select, a { -webkit-tap-highlight-color: transparent; }
-:focus-visible { outline: 3px solid var(--accent-steam); outline-offset: 4px; }
-input[type="checkbox"] { accent-color: var(--accent-steam); }
-::selection { color: var(--bg-base); background: var(--accent-steam); }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
+:focus-visible { outline: 2px solid var(--accent-cream); outline-offset: 4px; }
+input[type='checkbox'] { accent-color: var(--accent-steam); }
+::selection { color: var(--button-ink); background: var(--accent-cream); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+
+:root[data-seed-color-mode='dark-only'] main :is(h1, h2) { font-family: var(--font-heading); font-weight: 400; letter-spacing: 0; }
+:root[data-seed-color-mode='dark-only'] :is(h3, button, summary, select) { font-family: var(--font-ui); }

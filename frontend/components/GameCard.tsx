@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
+import { localeHref } from "@/lib/i18n/routing";
 import { useState } from "react";
 import GlassPanel from "./ui/GlassPanel";
 import type { FeedbackContext, MatchExplanation, SteamApp } from "@/lib/types";
 import { sgrFeedback } from "@/lib/feedback";
+import { recordTasteEvent } from '@/lib/taste/api';
 import { describeReason, describeCaveat } from "@/lib/explanations";
 import { useT } from "@/lib/i18n/useT";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
@@ -26,13 +29,17 @@ export default function GameCard({
   className,
   feedback,
   explanation,
+  discovery = false,
+  compact = false,
 }: {
   game: SteamApp;
   className?: string;
   feedback?: GameCardFeedback;
   explanation?: MatchExplanation;
+  discovery?: boolean;
+  compact?: boolean;
 }) {
-  const cls = [styles.card, className].filter(Boolean).join(" ");
+  const cls = [styles.card, compact ? styles.compact : "", className].filter(Boolean).join(" ");
 
   const t = useT();
   const locale = useLocale();
@@ -74,7 +81,10 @@ export default function GameCard({
   }
 
   return (
-    <GlassPanel as="article" className={cls}>
+    <GlassPanel as="article" className={cls}
+      onPointerEnter={event => { if (event.pointerType === 'mouse' && discovery) { const details = event.currentTarget.querySelector('details'); if (details) details.open = true; } }}
+      onPointerLeave={event => { if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) { const details = event.currentTarget.querySelector('details'); if (details) details.open = false; } }}
+    >
       <div className={styles.media}>
         {game.headerImage ? (
           <img
@@ -109,11 +119,11 @@ export default function GameCard({
           </div>
         ) : null}
 
-        {game.shortDescription ? (
+        {game.shortDescription && !compact ? (
           <p className={styles.desc}>{game.shortDescription}</p>
         ) : null}
 
-        {hasExplanation ? (
+        {hasExplanation && !compact ? (
           <div className={styles.explanation}>
             {reasonTexts.length > 0 ? (
               <ul className={styles.reasonChips}>
@@ -177,7 +187,18 @@ export default function GameCard({
           </div>
         ) : null}
 
-        {game.steamStore ? (
+        {discovery ? (
+          <details className={styles.details}>
+            <summary>{t('storefront.cardExploreThisGame')} <span aria-hidden="true">＋</span></summary>
+            <div className={styles.drawer}>
+              {game.shortDescription && <p>{game.shortDescription}</p>}
+              {compact && reasonTexts.length > 0 && <ul className={styles.reasonChips}>{reasonTexts.map((text, i) => <li key={i} className={styles.reasonChip}>{text}</li>)}</ul>}
+              <Link className={styles.similarLink} href={localeHref(locale, '/steam/similar') + '?q=' + encodeURIComponent(game.name)} onClick={() => recordTasteEvent('FEATURE_SELECT', 'SIMILAR')}>{t('storefront.cardFindSimilarGames')} →</Link>
+              {game.steamStore && <a href={game.steamStore} target="_blank" rel="noopener noreferrer" className={styles.storeLink} onClick={sendClick}>{t('gameCard.viewOnSteam')} ↗</a>}
+            </div>
+          </details>
+        ) : null}
+        {!discovery && game.steamStore ? (
           <a
             href={game.steamStore}
             target="_blank"

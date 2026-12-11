@@ -166,6 +166,9 @@ export interface ReviewGuessRound {
   roundIndex: number
   positiveReview: string
   negativeReview: string
+  machineTranslated?: boolean
+  positiveReviewOriginal?: string | null
+  negativeReviewOriginal?: string | null
   gameOptions: ReviewGuessGame[]
   // 정답은 클라이언트에는 숨겨져 내려오므로 응답에서는 없을 수 있음
   correctAnswerId?: number
