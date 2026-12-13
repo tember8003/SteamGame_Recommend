@@ -13,7 +13,11 @@ RUN --mount=type=cache,target=/root/.gradle \
     sed -i 's/\r$//' gradlew && chmod +x gradlew && ./gradlew --no-daemon clean bootJar
 
 # 런타임 스테이지: JRE 에 jar 만 복사함
-FROM eclipse-temurin:25-jre-jammy
+FROM eclipse-temurin:25-jre-jammy AS runtime
+# 베이스 태그가 다시 배포되기 전에도 Ubuntu 보안 패치를 받으려고 OS 패키지를 올림, 배포 워크플로가 이 스테이지만 캐시 없이 다시 빌드함
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/build/libs/recommend-0.0.1-SNAPSHOT.jar app.jar
 # COPY 뒤에 둬서 커밋만 바뀌어도 위 레이어 캐시를 덜 깨게 함, 값은 배포 워크플로가 github.sha 로 채움
