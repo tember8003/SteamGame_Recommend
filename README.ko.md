@@ -2,18 +2,62 @@
 
 # Playalike: Steam 게임 추천
 
-좋아하는 게임이나 원하는 게임을 설명한 문장을 입력하면 취향에 맞는 Steam 게임을 추천합니다. Steam ID를 입력해 보유 게임과 최근 플레이 기록으로 추천받을 수도 있습니다.
+좋아하는 게임에서 다음 취향을 찾는 Steam 게임 추천 서비스입니다. 홈에서 게임을 둘러보거나, 원하는 분위기를 문장으로 설명하거나, Steam 플레이 기록을 바탕으로 다음 게임을 찾아보세요.
 
 - [서비스 바로가기](https://playalike.online) — 한국어, 영어 지원
 - 리뷰가 50개 이상인 게임을 수집합니다. 리뷰 수가 적은 게임은 검색 결과에 없을 수 있습니다.
 
-![홈 화면](assets/readme/home.png)
+![홈 화면](assets/readme/home-redesign.jpg)
+
+---
+
+## 주요 화면
+
+### 비슷한 게임 찾기
+
+좋아하는 게임을 검색하고 태그와 설명이 비슷한 게임을 추천받습니다. 카드에서 가격, Steam Deck 호환 정보와 추천 이유를 확인할 수 있습니다.
+
+![비슷한 게임 추천 결과](assets/readme/similar-redesign.jpg)
+
+### 유사도 그래프
+
+게임 썸네일로 구성된 연결망을 탐색합니다. 게임을 누르면 이웃 게임이 펼쳐지고, 화면을 이동하거나 확대해 연결을 살펴볼 수 있습니다.
+
+![게임 썸네일로 연결된 유사도 그래프](assets/readme/graph-redesign.jpg)
+
+### 나의 플레이 거점
+
+플레이 시간이 가장 긴 장르에 맞춰 도트 거점이 열립니다. 수집품 창고, 추억의 전시장, 캐릭터 상태창, 다음 모험 지도에서 게임 기록을 살펴봅니다.
+
+![도트 원화와 장소 메뉴로 구성한 라이브러리 거점](assets/readme/library-redesign.jpg)
+
+### 모든 기능
+
+휴대용 게임기의 액정 메뉴에서 추천, 플레이 기록, 미니게임을 고릅니다. 분류를 선택하면 해당 기능만 표시되고, 항목에 마우스를 올리거나 키보드로 이동하면 하단 설명이 바뀝니다.
+
+![휴대용 게임기 형태의 모든 기능 메뉴](assets/readme/features-redesign.jpg)
+
+스크린샷은 로컬 실행 화면이며 한국어 UI를 기준으로 촬영했습니다. 추천 결과와 가격은 조회 시점에 따라 달라집니다.
+
+---
+
+## UI 설계
+
+노을 지는 레트로 게임가게를 배경으로 중앙에 반투명 먹색 패널을 배치했습니다. 게임 카드는 푸른 먹색을 사용하고, 코랄과 크림색으로 선택 상태와 주요 동작을 표시합니다.
+
+- 홈에서 바로 게임 목록을 둘러보고 세일, Steam Deck 호환, 숨은 명작, 가격대 필터를 조합합니다.
+- 메뉴와 제목에는 Galmuri, 긴 설명과 입력에는 넥슨 Lv.1 고딕을 사용합니다.
+- 도트 아이콘과 거점 원화는 픽셀 경계를 유지하고, Steam 게임 썸네일은 원본 색상으로 표시합니다.
+- 카드 상세는 카드 안에서 펼쳐지며 아래 콘텐츠도 함께 내려갑니다.
+- 모바일에서는 사이드바가 서랍 메뉴로 바뀌고, 데이터 절약과 움직임 줄이기 설정을 고려해 배경 영상과 효과를 제어합니다.
 
 ---
 
 ## 주요 기능
 
 ### 게임 찾기
+
+- **둘러보기** (홈): 게임 목록에서 세일, Steam Deck 호환, 숨은 명작, 가격대로 필터링합니다.
 
 - **태그로 랜덤 추천** (`/steam/random`): 선택한 태그가 붙은 게임을 무작위로 추천합니다. 최소 리뷰 수, 한국어 지원, 무료 여부로 필터링할 수 있습니다.
 - **문장으로 추천** (`/steam/input`): "친구와 가볍게 할 협동 게임"처럼 원하는 게임을 설명하면 문장과 비슷한 게임을 찾습니다.
@@ -31,19 +75,13 @@
 
 ### 취향 테스트와 미니게임
 
-- **취향 테스트** (`/taste`): 16개 질문으로 탐험/성장, 서사/시스템, 여유/도전, 파티/솔로 성향을 살펴봅니다. 결과는 16개 유형 중 하나로 나오며, 유형에 맞는 게임도 추천합니다.
+- **취향 테스트** (`/taste/test`): 16개 질문으로 탐험/성장, 서사/시스템, 여유/도전, 파티/솔로 성향을 살펴봅니다. 결과는 16개 유형 중 하나로 나오며, 유형에 맞는 게임도 추천합니다.
+- **게이머 도감** (`/taste`): 16가지 게이머 유형과 각 유형의 특징을 둘러봅니다.
 - **게임 선택** (`/steam/choice`): 두 게임 중 더 마음에 드는 쪽을 7번 고르며 취향을 알아봅니다.
-- **리뷰 맞히기** (`/steam/review-guess`): 실제 Steam 리뷰를 읽고 어떤 게임인지 맞힙니다.
+- **리뷰 맞히기** (준비 중): 실제 Steam 리뷰로 게임을 맞히는 기능입니다. 한국어 문제 풀이 준비될 때까지 공개 메뉴와 검색 색인에서 숨겨 두었습니다.
 
 추천 카드에서 좋아요와 싫어요를 남길 수 있습니다. 싫어요를 누른 게임은 이후 추천에서 제외합니다.
 
-<p>
-  <img src="assets/readme/similar.png" alt="비슷한 게임" width="49%">
-  <img src="assets/readme/graph.png" alt="유사도 그래프" width="49%">
-</p>
-<p>
-  <img src="assets/readme/taste.png" alt="취향 테스트 유형" width="49%">
-</p>
 
 ---
 
@@ -130,7 +168,7 @@ Steam ID로 보유 게임과 게임별 플레이 시간을 가져와 취향을 �
 
 ```
 SteamGame_Recommend/
-├── backend/                     # Spring Boot API (Java 17)
+├── backend/                     # Spring Boot API (Java 25)
 │   ├── src/main/java/SteamGame/recommend/
 │   │   ├── controller/          # REST 컨트롤러
 │   │   ├── domain/              # 추천, 취향 테스트, 라이브러리 분석, 그래프, 미니게임, 피드백, 지표
@@ -150,9 +188,9 @@ SteamGame_Recommend/
 
 ## 기술 스택
 
-- **Backend**: Java 17, Spring Boot 3.4, Spring Data JPA, Spring Security, Flyway, Resilience4j, Bucket4j
+- **Backend**: Java 25, Spring Boot 4.1.3, Spring Data JPA, Spring Security, Flyway, Resilience4j, Bucket4j
 - **Database**: PostgreSQL 16, pgvector
-- **Frontend**: Next.js 16, React 19, TypeScript, Cytoscape.js, Vitest
+- **Frontend**: Next.js 16, React 19, TypeScript, Cytoscape.js, SEED Design, Vitest
 - **ML**: PyTorch Geometric (GCN)
 - **AI**: Gemini 임베딩, Groq와 Gemini LLM
 - **Infra**: Oracle Cloud, Docker Compose, Caddy, GitHub Actions, GHCR, Vercel

@@ -2,18 +2,62 @@
 
 # Playalike: Steam Game Recommendations
 
-Find Steam games from a game you like or a description of what you want to play. Enter a Steam ID to get recommendations from your library and recent play history.
+Find your next favorite Steam game. Browse games from the home page, describe what you want to play, or use your Steam library and recent play history to discover recommendations.
 
 - [Try Playalike](https://playalike.online) — available in Korean and English
 - The catalog includes games with 50+ reviews. Games with fewer reviews may be missing from search results.
 
-![Home](assets/readme/home.png)
+![Home](assets/readme/home-redesign.jpg)
+
+---
+
+## Screens
+
+### Similar games
+
+Search for a game you enjoy and discover games with similar tags and descriptions. Cards show available prices, Steam Deck compatibility, and recommendation reasons.
+
+![Similar-game recommendations](assets/readme/similar-redesign.jpg)
+
+### Similarity graph
+
+Explore a network of game thumbnails. Select a game to expand its neighbors, then pan and zoom to follow the connections.
+
+![Similarity graph with connected game thumbnails](assets/readme/graph-redesign.jpg)
+
+### Your player home
+
+Your most-played genre determines your pixel-art base. Explore your collection, memorable games, player traits, and next adventures through four place menus.
+
+![Pixel-art library base and place menus](assets/readme/library-redesign.jpg)
+
+### All features
+
+Choose recommendations, play-history tools, and minigames from a handheld-console menu. Category buttons filter the tools, and hovering or focusing an item updates the description below.
+
+![Handheld-console menu for all features](assets/readme/features-redesign.jpg)
+
+Screenshots show the Korean UI running locally. Recommendations and prices vary by request and capture date.
+
+---
+
+## Interface Design
+
+A sunset game shop sits behind a centered, translucent charcoal panel. Game cards use blue-black surfaces, with coral and cream accents for selections and primary actions.
+
+- Browse games immediately and combine sale, Steam Deck, hidden-gem, and price filters.
+- Galmuri is used for titles and menus, with NEXON Lv.1 Gothic for longer descriptions and inputs.
+- Pixel-art icons and base scenes retain crisp edges. Steam game thumbnails keep their original colors.
+- Card details expand within the card and move the content below.
+- On mobile, the sidebar becomes a drawer. Background video and ambient effects account for data-saving and reduced-motion preferences.
 
 ---
 
 ## Features
 
 ### Find games
+
+- **Browse** (home): Filter the game catalog by sale status, Steam Deck compatibility, hidden gems, and price.
 
 - **Random by tag** (`/steam/random`): Get random games with your selected tags. Filter by minimum reviews, Korean language support, and whether the game is free.
 - **Describe a game** (`/steam/input`): Describe what you want, such as "a light co-op game to play with a friend", to find matching games.
@@ -31,19 +75,13 @@ These features require a public Steam profile.
 
 ### Taste tests and mini-games
 
-- **Taste test** (`/taste`): Answer 16 questions about exploration/growth, narrative/systems, relaxation/challenge, and party/solo play. Get one of 16 types, along with games that fit it.
+- **Taste test** (`/taste/test`): Answer 16 questions about exploration/growth, narrative/systems, relaxation/challenge, and party/solo play. Get one of 16 types, along with games that fit it.
+- **Gamer types** (`/taste`): Explore all 16 gamer types and their characteristics.
 - **Game choice** (`/steam/choice`): Choose between two games over seven rounds to explore your preferences.
-- **Review guess** (`/steam/review-guess`): Read real Steam reviews and guess the game.
+- **Review guess** (in preparation): Guess games from real Steam reviews. It is hidden from public menus and search indexing while the Korean question pool is being prepared.
 
 Leave a thumbs up or down on recommendation cards. Games you dislike are excluded from future recommendations.
 
-<p>
-  <img src="assets/readme/similar.png" alt="Similar games" width="49%">
-  <img src="assets/readme/graph.png" alt="Similarity graph" width="49%">
-</p>
-<p>
-  <img src="assets/readme/taste.png" alt="Taste test type" width="49%">
-</p>
 
 ---
 
@@ -130,7 +168,7 @@ Save the report as a share link to show it to others without including your prof
 
 ```
 SteamGame_Recommend/
-├── backend/                     # Spring Boot API (Java 17)
+├── backend/                     # Spring Boot API (Java 25)
 │   ├── src/main/java/SteamGame/recommend/
 │   │   ├── controller/          # REST controllers
 │   │   ├── domain/              # recommendation, taste test, library analysis, graph, mini games, feedback, metrics
@@ -150,9 +188,9 @@ SteamGame_Recommend/
 
 ## Tech Stack
 
-- **Backend**: Java 17, Spring Boot 3.4, Spring Data JPA, Spring Security, Flyway, Resilience4j, Bucket4j
+- **Backend**: Java 25, Spring Boot 4.1.3, Spring Data JPA, Spring Security, Flyway, Resilience4j, Bucket4j
 - **Database**: PostgreSQL 16, pgvector
-- **Frontend**: Next.js 16, React 19, TypeScript, Cytoscape.js, Vitest
+- **Frontend**: Next.js 16, React 19, TypeScript, Cytoscape.js, SEED Design, Vitest
 - **ML**: PyTorch Geometric (GCN)
 - **AI**: Gemini embeddings, Groq and Gemini LLMs
 - **Infra**: Oracle Cloud, Docker Compose, Caddy, GitHub Actions, GHCR, Vercel
