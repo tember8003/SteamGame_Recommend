@@ -226,6 +226,7 @@ export const en = {
     footer: "Not affiliated with Valve. Playalike is an independent project.",
   },
   hub: {
+    all: "All",
     title: "All features",
     subtitle: "Find games, explore your play history, or try a minigame.",
     recSection: "Game Recommendations",
