@@ -51,10 +51,17 @@ describe("buildMetadata", () => {
 
   it("Open Graph 이미지를 언어별 주소로 명시한다", () => {
     expect(buildMetadata("ko", "match").openGraph).toMatchObject({
-      images: [{ url: "/ko/opengraph-image", width: 1200, height: 630, alt: "Playalike" }],
+      images: [{ url: "/ko/opengraph-image?v=sunset-1", width: 1200, height: 630, alt: "Playalike" }],
     });
     expect(buildMetadata("en", "home").openGraph).toMatchObject({
-      images: [{ url: "/en/opengraph-image", width: 1200, height: 630, alt: "Playalike" }],
+      images: [{ url: "/en/opengraph-image?v=sunset-1", width: 1200, height: 630, alt: "Playalike" }],
+    });
+  });
+
+  it("Twitter에도 큰 노을 미리보기를 지정한다", () => {
+    expect(buildMetadata("ko", "home").twitter).toMatchObject({
+      card: "summary_large_image",
+      images: ["/ko/opengraph-image?v=sunset-1"],
     });
   });
 

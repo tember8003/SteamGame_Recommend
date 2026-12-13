@@ -136,52 +136,52 @@ export const en = {
   },
   meta: {
     home: {
-      title: "Playalike: Steam game recommendations",
-      description: "Find Steam games that match your taste. Get picks from tags, a short description, your Steam profile, or a game you already love.",
+      title: "Steam Game Recommendations | Playalike",
+      description: "Find your next favorite Steam game. Browse sales, Steam Deck games and hidden gems by price, or discover recommendations from a description and your library.",
     },
     steam: {
-      title: "All recommendation tools",
-      description: "Choose how to find your next Steam game: random picks by tag, your own description, requirement match, profile, recent play, similar games, a similarity graph, and two mini games.",
+      title: "All Features",
+      description: "Choose game recommendations, library analysis and minigames from a pixel-art handheld menu. Browse tools by category and open the one you need.",
     },
     random: {
-      title: "Random Steam games by tag",
-      description: "Pick the genres and styles you like and get random Steam games with those tags, filtered by review count, Korean support, and free games only.",
+      title: "Random Steam Games by Tag",
+      description: "Include your favorite genre and style tags or exclude ones you dislike. Discover random Steam games with review-count, Korean-language and free-game filters.",
     },
     input: {
-      title: "Steam game recommendations from your description",
-      description: "Describe the game you want in your own words and get Steam games whose tags match that description.",
+      title: "Find Steam Games from a Description",
+      description: "Describe the genre, mood and play style you want. Get Steam game recommendations based on your description and see the tags used to find them.",
     },
     match: {
-      title: "Steam games matched to your requirements",
-      description: "Describe what you want, then set a budget and player count. Each pick comes with reasons and caveats.",
+      title: "Steam Games That Match Your Requirements",
+      description: "Find Steam games by budget, player count, language support, sales, Steam Deck compatibility and hidden-gem status. Read each recommendation's reasons and caveats.",
     },
     library: {
-      title: "Steam library analysis",
-      description: "Explore a genre-inspired 2D base shaped by your Steam play history. Visit storage, a memory exhibition, character attributes and an adventure map, then share a profile-free result.",
+      title: "Steam Library Analysis and Your Player Home",
+      description: "Explore a pixel-art base shaped by your Steam play history. Visit your collection, memorable games, player traits and adventure map, then share the report.",
     },
     profile: {
-      title: "Steam recommendations from your profile",
-      description: "Enter your Steam ID and get games that fit the play style shown in your library. Only public profiles can be analyzed.",
+      title: "Steam Recommendations from Your Library",
+      description: "Use the games in your public Steam profile to discover new games that fit your taste. Start with your Steam ID or profile URL.",
     },
     recent: {
-      title: "Recommendations from your recent play",
-      description: "Get Steam games based on what you played over the last two weeks.",
+      title: "Steam Recommendations from Recent Play",
+      description: "Discover your next Steam game based on what you played in the last two weeks. Enter a public Steam profile to get recommendations from your recent interests.",
     },
     similar: {
-      title: "Find Steam games similar to one you like",
-      description: "Search for a Steam game you enjoyed and see games with similar tags.",
+      title: "Find Steam Games Similar to Your Favorites",
+      description: "Search for a Steam game you enjoyed and discover games with similar tags and features. Set a minimum review count or filter for Korean support and free games.",
     },
     graph: {
-      title: "Steam game similarity graph",
-      description: "Explore Steam games as a network. Similar games are linked, and clicking a game opens its neighbors.",
+      title: "Steam Game Similarity Graph",
+      description: "Explore a network of Steam game thumbnails. Select games to expand their connections, then pan and zoom to discover similar games.",
     },
     choice: {
-      title: "Game Choice: find your taste in 7 rounds",
-      description: "Pick one of two Steam games in each of 7 rounds and find out what kind of games you prefer.",
+      title: "Game Tournament to Discover Your Taste",
+      description: "Choose between two Steam games over seven rounds. See your taste tags, adjust the filters and get game recommendations from your choices.",
     },
     reviewGuess: {
-      title: "Review Guess: which Steam game is this?",
-      description: "Read real Steam user reviews and guess which game they were written about.",
+      title: "Guess the Steam Game from Reviews",
+      description: "A minigame about identifying games from real Steam user reviews. Public release is being prepared while the Korean question pool is built.",
     },
   },
   notFound: {

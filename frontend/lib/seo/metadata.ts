@@ -12,6 +12,7 @@ export function buildMetadata(locale: Locale, route: RouteKey): Metadata {
   const text = getMessages(locale).meta[route];
   const title = route === "home" ? text.title : `${text.title} | ${SITE_NAME}`;
   const url = `/${locale}${path}`;
+  const imageUrl = `/${locale}/opengraph-image?v=sunset-1`;
   return {
     title,
     description: text.description,
@@ -24,6 +25,7 @@ export function buildMetadata(locale: Locale, route: RouteKey): Metadata {
         "x-default": path === "" ? "/" : path,
       },
     },
+    twitter: { card: "summary_large_image", title, description: text.description, images: [imageUrl] },
     openGraph: {
       title,
       description: text.description,
@@ -32,7 +34,7 @@ export function buildMetadata(locale: Locale, route: RouteKey): Metadata {
       locale: OG_LOCALE[locale],
       type: "website",
       // 화면 레이아웃의 openGraph 가 파일 기반 이미지를 덮으므로 이미지 주소를 직접 적는다
-      images: [{ url: `/${locale}/opengraph-image`, width: 1200, height: 630, alt: SITE_NAME }],
+      images: [{ url: imageUrl, width: 1200, height: 630, alt: SITE_NAME }],
     },
   };
 }
