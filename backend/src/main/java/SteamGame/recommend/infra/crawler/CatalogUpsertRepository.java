@@ -85,6 +85,25 @@ public class CatalogUpsertRepository {
             review_score        = EXCLUDED.review_score
         """;
 
+    // Steam 이 벤치마크 툴, Wallpaper Engine 같은 앱도 게임 유형으로 줘서, 투표 수 상위 3개 태그로 비게임을 가려 추천 후보에서 뺌
+    // 순위가 낮게 붙은 태그까지 보면 진짜 게임이 빠지고, Design & Illustration, Education 처럼 게임에도 흔한 태그는 넣지 않음
+    // 목록을 바꾸면 이미 저장된 게임은 다음 수집 때 다시 판정됨, V17 마이그레이션의 기존 데이터 판정도 같은 목록임
+    static final List<String> NON_GAME_TAGS = List.of("Utilities", "Software", "Benchmark", "Animation & Modeling",
+            "Audio Production", "Video Production", "Photo Editing", "Web Publishing", "Software Training", "Accounting");
+
+    // 입력 순서 대신 저장된 투표 수로 순위를 매겨 마이그레이션 판정과 같게 함
+    private static final String MARK_NON_GAME = """
+        UPDATE games g SET non_game = EXISTS (
+            SELECT 1 FROM (
+                SELECT t.name FROM game_tags gt JOIN tags t ON t.id = gt.tag_id
+                WHERE gt.game_id = g.id
+                ORDER BY gt.votes DESC, t.name
+                LIMIT 3
+            ) top
+            WHERE top.name = ANY (?::text[]))
+        WHERE g.id = ?
+        """;
+
     // 원화 패스 결과를 한 번에 씀, 카탈로그에 없는 appid 는 행이 없어 그냥 넘어가고 고친 행 수만 돌려줌
     @Transactional
     public int updateKrwPrices(List<PriceOffer> offers) {
@@ -148,6 +167,12 @@ public class CatalogUpsertRepository {
             ps.setLong(1, gameId);
             ps.setArray(2, con.createArrayOf("text", names));
             ps.setArray(3, con.createArrayOf("integer", votes));
+            return ps;
+        });
+        jdbc.update(con -> {
+            PreparedStatement ps = con.prepareStatement(MARK_NON_GAME);
+            ps.setArray(1, con.createArrayOf("text", NON_GAME_TAGS.toArray(String[]::new)));
+            ps.setLong(2, gameId);
             return ps;
         });
     }

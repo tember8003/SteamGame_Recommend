@@ -28,6 +28,7 @@ public class GraphRepository {
                 "%" + q + "%", limit);
     }
 
+    // 비게임 앱은 이웃에서 빼고, 이름 검색에는 남겨 시작 게임으로는 고를 수 있게 함
     // seed 임베딩 최근접 K개, seed 제외, similarity=1−코사인거리. seed 임베딩을 먼저 조회해 리터럴로 바인딩함 → HNSW 인덱스 사용(상관 서브쿼리는 seq scan)
     public List<GraphNeighbor> findNeighbors(long seedAppid, int k) {
         String seedVec = jdbc.query(
@@ -41,7 +42,7 @@ public class GraphRepository {
                 SELECT g.appid, g.name, g.image_url, g.genres,
                        (1 - (g.embedding <=> CAST(? AS vector))) AS similarity
                 FROM games g
-                WHERE g.embedding IS NOT NULL AND g.appid <> ?
+                WHERE g.embedding IS NOT NULL AND g.appid <> ? AND NOT g.non_game
                 ORDER BY g.embedding <=> CAST(? AS vector)
                 LIMIT ?""",
                 (rs, i) -> new GraphNeighbor(rs.getLong("appid"), rs.getString("name"),

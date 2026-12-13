@@ -7,6 +7,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.HtmlUtils;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -21,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Component
@@ -32,6 +34,10 @@ public class StoreItemParser {
     static final List<String> GENRE_TAGS = List.of(
             "Action", "Adventure", "Casual", "Indie", "RPG", "Simulation", "Strategy",
             "Sports", "Racing", "Massively Multiplayer", "Free to Play", "Early Access");
+    // <Your Stepmom> 처럼 제목을 꺾쇠로 감싼 설명이 있어 아는 HTML 태그 이름만 지움
+    private static final Pattern HTML_LINE_BREAK = Pattern.compile("<br\\s*/?>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HTML_TAG = Pattern.compile(
+            "</?(?:a|b|i|u|em|strong|p|span|div|h[1-6]|ul|ol|li)(?:\\s[^>]*)?/?>", Pattern.CASE_INSENSITIVE);
 
     // totalMatching 은 응답 metadata 값이고 없으면 0으로 둠, unknownTags 는 이 페이지에서 이름을 못 찾은 태그 항목 수를 셈
     public record QueryPage(int rawCount, List<StoreItem> items, int totalMatching, int unknownTags) {
@@ -169,7 +175,7 @@ public class StoreItemParser {
         return Optional.of(new StoreItem(
                 appid,
                 trunc(name, 255),
-                text(basic, "short_description"),
+                cleanDescription(text(basic, "short_description")),
                 trunc(imageUrl(it.path("assets")), 255),
                 it.path("is_free").asBoolean(false),
                 koreanSupported(it.path("supported_languages")),
@@ -264,6 +270,15 @@ public class StoreItemParser {
     private static String text(JsonNode n, String field) {
         JsonNode v = n.path(field);
         return v.isMissingNode() || v.isNull() ? null : v.asString();
+    }
+
+    // Steam 설명은 HTML 이스케이프되어 와서 화면에 &quot; 가 그대로 보였음
+    // 태그를 먼저 지우고 엔티티를 풀어야 &lt;제목&gt; 이 풀린 꺾쇠를 태그로 오인해 지우지 않음
+    static String cleanDescription(String raw) {
+        if (raw == null) return null;
+        String noTags = HTML_LINE_BREAK.matcher(raw).replaceAll("\n");
+        noTags = HTML_TAG.matcher(noTags).replaceAll("");
+        return HtmlUtils.htmlUnescape(noTags);
     }
 
     private static String trunc(String s, int max) {

@@ -100,6 +100,51 @@ public class CatalogUpsertRepositoryTest extends PostgresTestBase {
         assertThat(contentUpdatedAt()).isEqualTo(stamped);
     }
 
+    Boolean nonGame() {
+        return jdbc.queryForObject("SELECT non_game FROM games WHERE appid=570", Boolean.class);
+    }
+
+    // 벤치마크 툴, Wallpaper Engine 같은 앱이 Steam 에서 게임 유형으로 와서 추천에 섞였음
+    @Test
+    void upsertItem_softwareTagInTopThree_marksNonGame() {
+        repo.upsertItem(item("desc", List.of(new AppTag("Benchmark", 500), new AppTag("Action", 400),
+                new AppTag("Utilities", 300), new AppTag("Souls-like", 200)), 100));
+
+        assertThat(nonGame()).isTrue();
+    }
+
+    // 순위가 낮게 붙은 소프트웨어 태그까지 거르면 진짜 게임이 빠짐
+    @Test
+    void upsertItem_softwareTagBelowTopThree_staysGame() {
+        repo.upsertItem(item("desc", List.of(new AppTag("Action", 900), new AppTag("RPG", 800),
+                new AppTag("Adventure", 700), new AppTag("Software", 600)), 100));
+
+        assertThat(nonGame()).isFalse();
+    }
+
+    // 상위 3개는 입력 순서가 아니라 저장된 투표 수로 정함, 마이그레이션의 기존 데이터 판정과 같은 기준
+    @Test
+    void upsertItem_ranksTagsByVotes() {
+        repo.upsertItem(item("desc", List.of(new AppTag("Software", 10), new AppTag("Action", 900),
+                new AppTag("RPG", 800), new AppTag("Adventure", 700)), 100));
+
+        assertThat(nonGame()).isFalse();
+    }
+
+    @Test
+    void upsertItem_retagged_updatesNonGame_andEmptyTagsKeepIt() {
+        repo.upsertItem(item("desc", List.of(new AppTag("Utilities", 900), new AppTag("Action", 100)), 100));
+        assertThat(nonGame()).isTrue();
+
+        // 태그가 비면 응답 누락일 수 있어 태그와 함께 판정도 지킴
+        repo.upsertItem(item("desc", List.of(), 100));
+        assertThat(nonGame()).isTrue();
+
+        repo.upsertItem(item("desc", List.of(new AppTag("Action", 900), new AppTag("RPG", 800),
+                new AppTag("Adventure", 700), new AppTag("Utilities", 100)), 100));
+        assertThat(nonGame()).isFalse();
+    }
+
     @Test
     void upsertItem_insertsGameReviewSummaryAndTags() {
         repo.upsertItem(item("desc", List.of(new AppTag("MOBA", 900), new AppTag("Strategy", 700)), 1450000));
