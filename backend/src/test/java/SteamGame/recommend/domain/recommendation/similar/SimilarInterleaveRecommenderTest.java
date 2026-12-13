@@ -61,16 +61,16 @@ class SimilarInterleaveRecommenderTest {
     }
 
     @Test
-    void mixesTwoFromEachSide() {
+    void mixesThreeFromEachSide() {
         geminiSeed(nearestWithDescendingReviews(100, 40));
         gnnSeed(nearestWithDescendingReviews(200, 30));
 
         List<SteamAppDTO> result = recommender.recommend(1L, "seed", 50, null, null, Set.of(1L));
 
-        assertThat(result).hasSize(4);
-        assertThat(result).filteredOn(r -> r.getSource() == ImpressionSource.GEMINI).hasSize(2)
+        assertThat(result).hasSize(6);
+        assertThat(result).filteredOn(r -> r.getSource() == ImpressionSource.GEMINI).hasSize(3)
                 .allSatisfy(r -> assertThat(r.getAppid()).isBetween(100L, 139L));
-        assertThat(result).filteredOn(r -> r.getSource() == ImpressionSource.GNN).hasSize(2)
+        assertThat(result).filteredOn(r -> r.getSource() == ImpressionSource.GNN).hasSize(3)
                 .allSatisfy(r -> assertThat(r.getAppid()).isBetween(200L, 209L));
     }
 
@@ -91,7 +91,7 @@ class SimilarInterleaveRecommenderTest {
 
         List<SteamAppDTO> result = recommender.recommend(1L, "seed", 50, null, null, Set.of(1L));
 
-        assertThat(result).hasSize(4).allSatisfy(r -> assertThat(r.getSource()).isEqualTo(ImpressionSource.GEMINI));
+        assertThat(result).hasSize(6).allSatisfy(r -> assertThat(r.getSource()).isEqualTo(ImpressionSource.GEMINI));
         verify(gameRepository, never()).findNearestByTagVector(anyString(), anyInt(), any(), any(), anyList(), anyInt(), anyInt());
     }
 
@@ -101,7 +101,7 @@ class SimilarInterleaveRecommenderTest {
 
         List<SteamAppDTO> result = recommender.recommend(1L, "seed", 50, null, null, Set.of(1L));
 
-        assertThat(result).hasSize(4).allSatisfy(r -> assertThat(r.getSource()).isEqualTo(ImpressionSource.GNN));
+        assertThat(result).hasSize(6).allSatisfy(r -> assertThat(r.getSource()).isEqualTo(ImpressionSource.GNN));
     }
 
     @Test
@@ -128,7 +128,7 @@ class SimilarInterleaveRecommenderTest {
 
         List<SteamAppDTO> result = recommender.recommend(1L, "seed", 50, null, null, Set.of(1L));
 
-        assertThat(result).hasSize(4).allSatisfy(r -> assertThat(r.getSource()).isEqualTo(ImpressionSource.GEMINI));
+        assertThat(result).hasSize(6).allSatisfy(r -> assertThat(r.getSource()).isEqualTo(ImpressionSource.GEMINI));
     }
 
     // 먼저 고를 쪽은 매번 동전으로 정한다, 늘 한쪽이 먼저 고르면 그쪽이 윗자리를 차지해 비교가 치우친다

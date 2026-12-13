@@ -35,8 +35,9 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     GROUP BY g.id
     HAVING (:tagCount = 0 OR COUNT(DISTINCT t.name) = :tagCount)
     ORDER BY RANDOM()
-    LIMIT 10
+    LIMIT 15
 """, nativeQuery = true)
+    // 제외 목록에 걸리는 몫을 빼고도 결과 6개를 채우도록 후보를 15개 뽑는다
     List<Game> findRandomGameByTags(@Param("tagNames") List<String> tagNames,
                                         @Param("tagCount") long tagCount, @Param("review") int review,
                                         @Param("korean_check") Boolean korean_check,

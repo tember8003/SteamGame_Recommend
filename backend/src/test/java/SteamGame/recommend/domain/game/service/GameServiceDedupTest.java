@@ -5,10 +5,12 @@ import SteamGame.recommend.domain.game.repository.GameRepository;
 import SteamGame.recommend.domain.game.repository.ReviewRepository;
 import SteamGame.recommend.domain.recommendation.dto.SteamAppDTO;
 import SteamGame.recommend.domain.tag.service.TagService;
+import SteamGame.recommend.infra.embedding.EmbeddingProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Arrays;
@@ -32,6 +34,7 @@ class GameServiceDedupTest {
     @Mock GameRepository gameRepository;
     @Mock TagService tagService;
     @Mock ReviewRepository reviewRepository;
+    @Spy EmbeddingProperties embeddingProperties = new EmbeddingProperties();
     @InjectMocks GameService gameService;
 
     private Game game(long appid) {
@@ -39,6 +42,10 @@ class GameServiceDedupTest {
         g.setAppid(appid);
         g.setName("game-" + appid);
         return g;
+    }
+
+    private List<Game> games(long fromAppid, int count) {
+        return java.util.stream.LongStream.range(fromAppid, fromAppid + count).mapToObj(this::game).toList();
     }
 
     @Test
@@ -69,13 +76,42 @@ class GameServiceDedupTest {
     }
 
     @Test
-    void findByTagOverlap_returnsAtMostFourAndPassesExclusions() {
+    void defaultResultSizeIsSix() {
+        // 홈 격자가 3/2/1열이라 6개면 빈 칸 없이 맞는다
+        assertThat(new EmbeddingProperties().getResultSize()).isEqualTo(6);
+    }
+
+    @Test
+    void findNonDuplicate_returnsUpToResultSize() {
+        given(gameRepository.findRandomGameByTags(any(), anyLong(), anyInt(), any(), any(), any(), any()))
+                .willReturn(games(1, 8));
+
+        List<SteamAppDTO> result = gameService.findNonDuplicate(
+                new String[]{"RPG"}, 0, false, false, false, null, Set.of());
+
+        assertThat(result).extracting(SteamAppDTO::getAppid).containsExactly(1L, 2L, 3L, 4L, 5L, 6L);
+    }
+
+    @Test
+    void findNonDuplicate_followsConfiguredResultSize() {
+        embeddingProperties.setResultSize(3);
+        given(gameRepository.findRandomGameByTags(any(), anyLong(), anyInt(), any(), any(), any(), any()))
+                .willReturn(games(1, 8));
+
+        List<SteamAppDTO> result = gameService.findNonDuplicate(
+                new String[]{"RPG"}, 0, false, false, false, null, Set.of());
+
+        assertThat(result).hasSize(3);
+    }
+
+    @Test
+    void findByTagOverlap_returnsAtMostResultSizeAndPassesExclusions() {
         given(gameRepository.findGamesByTagOverlap(any(), anyInt(), any(), any(), any()))
-                .willReturn(List.of(game(1), game(2), game(3), game(4), game(5)));
+                .willReturn(games(1, 8));
 
         List<SteamAppDTO> result = gameService.findByTagOverlap(new String[]{"RPG"}, 0, null, null, Set.of(9L));
 
-        assertThat(result).extracting(SteamAppDTO::getAppid).containsExactly(1L, 2L, 3L, 4L);
+        assertThat(result).extracting(SteamAppDTO::getAppid).containsExactly(1L, 2L, 3L, 4L, 5L, 6L);
         verify(gameRepository).findGamesByTagOverlap(List.of("RPG"), 0, null, null, List.of(9L));
     }
 
