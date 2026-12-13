@@ -103,6 +103,43 @@ class StoreItemParserTest {
         assertThat(s.genres()).isNull();
     }
 
+    private String description(String raw) {
+        String item = "{\"appid\":900,\"name\":\"Desc\",\"basic_info\":{\"short_description\":"
+                + new ObjectMapper().writeValueAsString(raw) + "}}";
+        return parser.parsePage(page(item), TAGS).items().get(0).description();
+    }
+
+    // Steam 이 설명을 HTML 이스케이프해서 보내 화면에 &quot; 가 그대로 보였음
+    @Test
+    void parsePage_description_decodesHtmlEntities() {
+        assertThat(description("The &quot;Black Myth: Wukong Benchmark Tool&quot; is a PC benchmark"))
+                .isEqualTo("The \"Black Myth: Wukong Benchmark Tool\" is a PC benchmark");
+        assertThat(description("Tom &amp; Jerry&trade; &lt;Remastered&gt;"))
+                .isEqualTo("Tom & Jerry™ <Remastered>");
+    }
+
+    @Test
+    void parsePage_description_decodesOnlyOnce_andKeepsUnknownEntity() {
+        assertThat(description("A &amp;quot; B")).isEqualTo("A &quot; B");
+        assertThat(description("Craft &Armors; now")).isEqualTo("Craft &Armors; now");
+    }
+
+    @Test
+    void parsePage_description_stripsHtmlTags() {
+        assertThat(description("From the creators of <i>Recettear</i>. <b>Save</b>!"))
+                .isEqualTo("From the creators of Recettear. Save!");
+        assertThat(description("<p>Take control of a virtual organism</p>"))
+                .isEqualTo("Take control of a virtual organism");
+        assertThat(description("Line one<br/>line two")).isEqualTo("Line one\nline two");
+    }
+
+    // 제목을 꺾쇠로 감싼 설명이 실제로 있어서 태그가 아닌 꺾쇠는 지우면 안 됨
+    @Test
+    void parsePage_description_keepsAngleBracketTitles() {
+        assertThat(description("<Your Stepmom> is a desktop companion"))
+                .isEqualTo("<Your Stepmom> is a desktop companion");
+    }
+
     @Test
     void parsePage_noLanguagesField_givesNullKoreanSupport() {
         StoreItem s = parser.parsePage(page("{\"appid\":731,\"name\":\"NoLang\"}"), TAGS).items().get(0);

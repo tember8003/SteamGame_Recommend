@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+// 추천 후보 쿼리는 모두 NOT g.non_game 으로 벤치마크 툴 같은 비게임 앱을 빼고, 이름 검색과 appid 조회는 그대로 찾게 둠
 @Repository
 public interface GameRepository extends JpaRepository<Game, Long> {
     @Query(value = """
@@ -19,6 +20,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     JOIN tags t ON t.id = gt.tag_id
     INNER JOIN reviews r ON g.appid = r.appid 
     WHERE (:tagCount = 0 OR t.name IN :tagNames)
+        AND NOT g.non_game
         AND r.total_reviews >= :review
         AND (:korean_check IS NULL OR g.korean_support = :korean_check)
         AND (:free IS NULL OR g.is_free = :free)
@@ -53,6 +55,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     JOIN tags t ON t.id = gt.tag_id
     INNER JOIN reviews r ON g.appid = r.appid
     WHERE t.name IN :tagNames
+        AND NOT g.non_game
         AND r.total_reviews >= :review
         AND (:korean_check IS NULL OR g.korean_support = :korean_check)
         AND (:free IS NULL OR g.is_free = :free)
@@ -89,6 +92,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     SELECT g.* FROM games g
     INNER JOIN reviews r ON g.appid = r.appid 
     WHERE r.total_reviews >= :review
+        AND NOT g.non_game
         AND (:korean_check IS NULL OR g.korean_support = :korean_check)
         AND (:free IS NULL OR g.is_free = :free)
     ORDER BY RANDOM()
@@ -104,6 +108,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     SELECT g.* FROM games g
     INNER JOIN reviews r ON g.appid = r.appid
     WHERE r.total_reviews >= :review
+        AND NOT g.non_game
         AND r.positive_review_text IS NOT NULL AND r.positive_review_text <> ''
         AND r.negative_review_text IS NOT NULL AND r.negative_review_text <> ''
         AND g.image_url IS NOT NULL AND g.image_url <> ''
@@ -118,6 +123,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     SELECT g.* FROM games g
     INNER JOIN reviews r ON g.appid = r.appid
     WHERE g.embedding IS NOT NULL
+        AND NOT g.non_game
         AND r.total_reviews >= :review
         AND (:korean_check IS NULL OR g.korean_support = :korean_check)
         AND (:free IS NULL OR g.is_free = :free)
@@ -151,6 +157,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     SELECT g.* FROM games g
     INNER JOIN reviews r ON g.appid = r.appid
     WHERE g.tag_embedding IS NOT NULL
+        AND NOT g.non_game
         AND r.total_reviews >= :review
         AND (:korean_check IS NULL OR g.korean_support = :korean_check)
         AND (:free IS NULL OR g.is_free = :free)
@@ -192,6 +199,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     SELECT g.* FROM games g
     INNER JOIN reviews r ON g.appid = r.appid
     WHERE g.embedding IS NOT NULL
+        AND NOT g.non_game
         AND r.total_reviews >= :review
         AND (:korean IS NULL OR g.korean_support = :korean)
         AND (:free IS NULL OR g.is_free = :free)
@@ -254,6 +262,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     SELECT g.* FROM games g
     INNER JOIN reviews r ON g.appid = r.appid
     WHERE r.total_reviews >= :review
+        AND NOT g.non_game
         AND (:korean IS NULL OR g.korean_support = :korean)
         AND (:free IS NULL OR g.is_free = :free)
         AND (
