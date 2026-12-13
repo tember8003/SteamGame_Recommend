@@ -1,127 +1,41 @@
-/* 높이는 graph 페이지의 .page 가 정하고, 여기서는 제목 줄을 뺀 나머지를 채운다 */
-.body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border: 3px solid var(--wood-dark);
-}
-
-.toolbar {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 12px clamp(16px, 4vw, 32px);
-  border-radius: 0;
-  border-left: none;
-  border-right: none;
-  border-top: none;
-}
-
-.searchWrapper {
-  position: relative;
-  margin-left: auto;
-  width: 360px;
-  max-width: 100%;
-}
-
-.searchInput {
-  composes: input from "../ui/PixelPrimitives.module.css";
-}
-
-.searchInput:focus {
-  outline: none;
-  border-color: var(--accent-steam);
-  box-shadow: 0 0 0 3px rgba(225, 193, 131, 0.15);
-}
-
-.autocompleteList {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  margin-top: 4px;
-  background: var(--panel-deep);
-  border: 2px solid var(--glass-border);
-  border-radius: 0;
-  max-height: 320px;
-  overflow-y: auto;
-  z-index: 1000;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
-}
-
-.autocompleteItem {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 10px;
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid var(--glass-border);
-  color: var(--text-secondary);
-  font-size: 14px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.autocompleteItem:last-child {
-  border-bottom: none;
-}
-
-.autocompleteItem:hover {
-  background: rgba(225, 193, 131, 0.12);
-  color: var(--text-primary);
-}
-
-.autocompleteThumb {
-  width: 40px;
-  height: 19px;
-  object-fit: cover;
-  border-radius: 0;
-  flex-shrink: 0;
-}
-
-.graphArea {
-  position: relative;
-  flex: 1;
-  min-height: clamp(440px, 60svh, 900px);
-  background: linear-gradient(#a28a6014 1px, transparent 1px), linear-gradient(90deg, #a28a6014 1px, transparent 1px), var(--panel-deep);
-  background-size: 24px 24px;
-}
-
-.cyContainer {
-  position: absolute;
-  inset: 0;
-}
-
-.hint {
-  position: absolute;
-  bottom: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  color: var(--text-muted);
-  font-size: 12px;
-  background: rgba(0, 0, 0, 0.4);
-  padding: 6px 12px;
-  border-radius: 0;
-  pointer-events: none;
-}
-
-@media (max-width: 700px) { .toolbar { flex-wrap: wrap; padding: 12px; gap: 12px; } .searchWrapper { width: 100%; } .hint { width: calc(100% - 24px); text-align: center; } }
-
-.viewControls { display: flex; flex-wrap: wrap; gap: 8px; }
+.body { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--glass-border); border-radius: 10px; background: var(--glass-fill); }
+.toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 16px; border: 0; border-bottom: 1px solid var(--glass-border); border-radius: 9px 9px 0 0; background: #29282c; }
+.searchWrapper { position: relative; order: -1; width: min(360px, 100%); flex: 1 1 260px; }
+.searchInput { composes: input from '../ui/PixelPrimitives.module.css'; padding-left: 14px; }
+.searchInput:focus { outline: 2px solid #de896a55; outline-offset: 1px; border-color: var(--accent-steam); }
+.autocompleteList { position: absolute; top: calc(100% + 6px); left: 0; right: 0; background: #242b32; border: 1px solid var(--glass-border); border-radius: 7px; max-height: 320px; overflow-y: auto; z-index: 20; box-shadow: 0 12px 30px #10131966; }
+.autocompleteItem { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px; min-height: 48px; background: transparent; border: 0; border-bottom: 1px solid var(--glass-border); color: var(--text-secondary); font-size: 12px; text-align: left; cursor: pointer; }
+.autocompleteItem:last-child { border-bottom: 0; }
+.autocompleteItem:hover { background: #de896a12; color: var(--text-primary); }
+.autocompleteThumb { width: 64px; height: 36px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
+.graphArea { position: relative; min-height: clamp(460px, 62svh, 740px); flex: 1; background-color: #22272d; background-image: radial-gradient(#d5b79b1c .8px, transparent .8px); background-size: 20px 20px; }
+.cyContainer { position: absolute; inset: 0; }
+.hint { position: absolute; bottom: 14px; left: 16px; right: 16px; color: var(--text-muted); font-size: 12px; text-align: center; pointer-events: none; }
+.viewControls { display: flex; flex-wrap: wrap; gap: 6px; }
 .body button { touch-action: manipulation; }
-.viewControls button, .nodePicker button { min-width: 44px; min-height: 44px; padding: 8px 12px; border: 3px solid var(--wood-light); background: var(--panel-deep); color: var(--text-primary); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 2px 2px var(--pixel-shadow); }
-.viewControls button:hover:not(:disabled), .nodePicker button:hover { background: var(--wood-dark); }
-.viewControls button:disabled { opacity: 0.45; cursor: default; }
-.body :is(button, select, input):focus-visible, .cyContainer:focus-visible { outline: 3px solid var(--accent-steam); outline-offset: -3px; }
-.instructions, .notice { padding: 10px 16px; margin: 0; font-size: 13px; line-height: 1.7; background: var(--panel-deep); color: var(--text-secondary); }
-.notice { color: var(--accent-steam); border-top: 2px solid var(--wood-dark); }
-.nodePicker { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px; background: var(--panel-deep); border-top: 2px solid var(--wood-dark); font-size: 13px; }
-.nodePicker select { flex: 1; min-width: 0; width: 200px; min-height: 44px; padding: 8px; border: 2px solid var(--wood-light); background: var(--panel-deep); color: var(--text-primary); font: inherit; }
-.expanded { position: fixed; inset: 12px; z-index: 1100; background: var(--panel-deep); box-shadow: 0 0 0 20px #07161cf2; }
-.expanded .graphArea { min-height: 0; }
-@media (max-width: 700px) { .searchWrapper { margin-left: 0; } .graphArea { min-height: 460px; } .expanded { inset: 4px; } .nodePicker label { width: 100%; } .nodePicker select { flex-basis: 100%; } .nodePicker button { width: 100%; } .viewControls button { padding: 6px 10px; font-size: 12px; } }
+.viewControls button, .nodePicker button { min-width: 40px; min-height: 40px; padding: 8px 11px; border: 1px solid var(--glass-border); border-radius: 5px; background: transparent; color: var(--text-secondary); font-size: 12px; cursor: pointer; transition: background 160ms, border-color 160ms; }
+.viewControls button:hover:not(:disabled), .nodePicker button:hover { background: #de896a16; border-color: #de896a66; color: var(--accent-cream); }
+.viewControls button:disabled { opacity: .35; cursor: default; }
+.body :is(button,select,input):focus-visible, .cyContainer:focus-visible { outline: 2px solid var(--accent-cream); outline-offset: -3px; }
+.instructions { padding: 12px 16px; margin: 0; color: var(--text-secondary); background: #29282c; border-bottom: 1px solid var(--glass-border); font-size: 12px; line-height: 1.7; }
+.notice { padding: 12px 16px; color: var(--accent-cream); background: #de896a12; border-bottom: 1px solid var(--glass-border); font-size: 13px; }
+.nodePicker { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 14px 16px; background: var(--glass-fill); border-top: 1px solid var(--glass-border); border-radius: 0 0 9px 9px; font-size: 12px; }
+.nodePicker select { flex: 1; min-width: 0; width: 200px; min-height: 40px; padding: 8px; border: 1px solid var(--glass-border); border-radius: 5px; background: var(--field-fill); color: var(--text-primary); font-size: 12px; }
+.empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 28px 24px 52px; text-align: center; }
+.emptyMark { color: var(--accent-steam); font-size: 22px; }
+.empty h2 { font-size: 22px; line-height: 1.5; }
+.empty p { max-width: 420px; color: var(--text-secondary); font-size: 13px; }
+.starters { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; width: min(100%,540px); margin-top: 12px; }
+.starter { min-width: 0; display: flex; flex-direction: column; background: var(--glass-fill); border: 1px solid var(--glass-border); border-radius: 7px; text-align: left; overflow: hidden; cursor: pointer; transition: transform 200ms ease, border-color 200ms ease; color: var(--text-primary); }
+.starter img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.starter span { padding: 10px; font-size: 12px; line-height: 1.5; }
+.legend { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 16px; padding: 10px 16px; background: var(--glass-fill); border-top: 1px solid var(--glass-border); font-size: 11px; color: var(--text-muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 7px; height: 7px; border-radius: 2px; background: var(--accent-steam); }
+.legend span + span i { background: #a9bfae; }
+.expanded { position: fixed; inset: 16px; z-index: 1100; overflow-y: auto; box-shadow: 0 0 0 100vmax #16181ce8; background: var(--glass-fill); }
+.expanded .graphArea { flex: 1 0 320px; min-height: 320px; }
+.expanded :is(.toolbar, .instructions, .notice, .legend, .nodePicker) { flex-shrink: 0; }
+@media(hover:hover) and (pointer:fine) { .starter:hover { transform: translateY(-3px); border-color: var(--accent-steam); } }
+@media(max-width:700px) { .toolbar { padding: 12px; gap: 10px; } .searchWrapper { flex-basis: 100%; width: 100%; } .viewControls { width: 100%; } .graphArea { min-height: 490px; } .expanded { inset: 6px; } .nodePicker label { width: 100%; } .nodePicker select { flex-basis: 100%; } .nodePicker button { width: 100%; } .instructions { font-size: 11px; } .empty { padding-inline: 16px; } .starters { gap: 8px; } .starter span { font-size: 11px; padding: 8px; } .empty h2 { font-size: 20px; } }
+@media(prefers-reduced-motion:reduce) { .starter { transition: none; } .starter:hover { transform: none; } }

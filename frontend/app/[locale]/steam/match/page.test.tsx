@@ -17,6 +17,12 @@ afterEach(() => {
 });
 
 describe("MatchPage", () => {
+  it('같은 화면에서 다시 검색하면 새 검색어로 입력창을 갱신한다', async () => {
+    const view = render(await MatchPage({ searchParams: Promise.resolve({ q: 'cozy farm' }) }));
+    expect(screen.getByRole('textbox')).toHaveValue('cozy farm');
+    view.rerender(await MatchPage({ searchParams: Promise.resolve({ q: 'space adventure' }) }));
+    expect(screen.getByRole('textbox')).toHaveValue('space adventure');
+  });
   it("rawText 와 구조화 컨트롤이 모두 비면 제출하지 않는다", () => {
     render(<MatchView initialQuery="" />);
     fireEvent.click(screen.getByRole("button", { name: /match/i }));

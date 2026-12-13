@@ -18,6 +18,7 @@ import type {
   ReviewGuessStartResponse,
 } from './types'
 import { getClientId } from './clientId'
+import type { Locale } from './i18n/locales'
 
 // NEXT_PUBLIC_API_BASE 와 경로를 합쳐 완전한 요청 URL 을 만든다, feedback.ts 도 이 헬퍼를 재사용함
 export function apiUrl(path: string): string {
@@ -152,7 +153,7 @@ export const choiceResult = (
 
 // ── review guess ──
 
-export const reviewGuessStart = () => postJson<ReviewGuessStartResponse>('/api/review-guess/start', {})
+export const reviewGuessStart = (locale: Locale) => postJson<ReviewGuessStartResponse>(`/api/review-guess/start?lang=${locale}`, {})
 
 export const reviewGuessAnswer = (sessionId: string, roundIndex: number, selectedGameId: number) =>
   postJson<ReviewGuessAnswerResponse>('/api/review-guess/answer', { sessionId, roundIndex, selectedGameId })

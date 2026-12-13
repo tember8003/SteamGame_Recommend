@@ -1,5 +1,5 @@
 .page {
-  min-height: 100vh;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -46,13 +46,13 @@
   font-size: 1.1rem;
   font-weight: 700;
   padding-bottom: 12px;
-  border-bottom: 3px double var(--wood-light);
+  border-bottom: 1px solid var(--glass-border);
 }
 
 .warning {
   background: rgba(245, 158, 11, 0.12);
   border: 2px solid rgba(245, 158, 11, 0.5);
-  border-radius: 0;
+  border-radius: var(--radius-btn);
   padding: 10px 12px;
   color: #f5b046;
   font-size: 14px;
@@ -79,7 +79,7 @@
 .textarea:focus {
   outline: none;
   border-color: var(--accent-steam);
-  box-shadow: 0 0 0 3px rgba(225, 193, 131, 0.15);
+  box-shadow: 0 0 0 3px rgba(222, 137, 106, 0.15);
 }
 
 .textarea.invalid {
@@ -89,8 +89,8 @@
 
 .controls {
   background: rgba(0, 0, 0, 0.18);
-  border: 2px solid var(--glass-border);
-  border-radius: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-btn);
   padding: 16px;
 }
 
@@ -107,7 +107,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 10px 0;
-  border-bottom: 2px solid var(--glass-border);
+  border-bottom: 1px solid var(--glass-border);
   font-size: 14px;
   color: var(--text-secondary);
 }
@@ -120,8 +120,8 @@
   width: 84px;
   padding: 5px 8px;
   background: rgba(0, 0, 0, 0.3);
-  border: 2px solid var(--glass-border);
-  border-radius: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-btn);
   color: var(--text-primary);
 }
 
@@ -142,7 +142,7 @@
   height: 16px;
   border: 2px solid transparent;
   border-top: 2px solid currentColor;
-  border-radius: 0;
+  border-radius: var(--radius-btn);
   animation: spin 0.8s linear infinite;
 }
 
@@ -201,3 +201,5 @@
     animation: none;
   }
 }
+
+@container (max-width: 950px) { .layout { grid-template-columns: minmax(0, 1fr); } .leftPanel { position: static; } }

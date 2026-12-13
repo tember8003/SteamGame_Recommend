@@ -1,0 +1,18 @@
+NEXON Lv.1 Gothic
+Copyright NEXON Korea Corporation. All rights reserved.
+
+공식 배포처 및 사용 조건 안내:
+https://brand.nexon.com/ko/ci-brand-guidelines/typeface
+https://brand.nexon.com/resources/NEXON_Lv1_Gothic.zip
+
+사용 조건 요약:
+- 개인 및 기업 사용자를 포함한 모든 사용자에게 무료로 제공되며 상업적 이용이 가능합니다.
+- 폰트 파일 자체의 유료 판매는 금지됩니다.
+- 저작권 안내를 포함하여 소프트웨어에 번들하거나 임베디드 폰트로 사용할 수 있습니다.
+- 임의로 폰트 파일을 수정 편집하여 재배포할 수 없습니다.
+- 서체 출처 표기를 권장합니다.
+- 서체를 사용한 인쇄물과 광고물(온라인 포함)은 넥슨의 프로모션을 위해 활용될 수 있습니다.
+
+이 서비스는 공식 ZIP의 전체 한글 지원 Regular 및 Bold OTF 파일을 변경 없이 제공합니다.
+Regular: 877892 bytes, SHA-256 c985cd8e12317cf9d5db7b972a135ebbd3a35fd352b5e8005a62613494ea05d1
+Bold: 897032 bytes, SHA-256 0eaa11e4b19c2904cc9baa6f40befc75df7ced8751fead22d67a6f408c256096

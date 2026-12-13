@@ -56,7 +56,7 @@ export default function RecommendResults({
       <div className={styles.grid}>
         {games.map((game, index) => (
           <div key={`${game.appid}-${index}`} className={styles.resultItem}>
-            <GameCard game={game} feedback={{ context, rank: index, steamId }} />
+            <GameCard discovery game={game} feedback={{ context, rank: index, steamId }} />
             <ReviewPanel review={reviews[index]} options={reviewOptions} />
           </div>
         ))}

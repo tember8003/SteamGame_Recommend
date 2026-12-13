@@ -1,15 +1,16 @@
 .card {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  box-shadow: inset 0 0 0 2px var(--wood-dark), 5px 5px var(--pixel-shadow);
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  overflow: visible;
+  position: relative; background: var(--glass-fill);
+  transform-origin: center center;
+  transition: transform 240ms cubic-bezier(.2,.75,.25,1), box-shadow 240ms ease, border-color 180ms ease, border-radius 180ms ease;
 }
 
-.card:hover {
-  transform: translateY(-4px);
-  border-color: rgba(225, 193, 131, 0.45);
-  box-shadow: inset 0 0 0 2px var(--accent-steam), 5px 7px var(--pixel-shadow);
+.card:focus-within {
+  z-index: 3;
+  border-color: #d5b79b66;
+  box-shadow: 0 8px 24px #10131933;
 }
 
 .media {
@@ -27,15 +28,11 @@
   transition: transform 0.3s ease;
 }
 
-.card:hover .image {
-  transform: scale(1.05);
-}
-
 .body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 18px 20px 20px;
+  padding: 14px 16px;
   flex: 1;
 }
 
@@ -73,7 +70,7 @@
 
 .reasonChip {
   padding: 3px 10px;
-  border-radius: 0;
+  border-radius: 4px;
   background: rgba(225, 193, 131, 0.14);
   border: 2px solid rgba(225, 193, 131, 0.3);
   color: var(--accent-steam);
@@ -107,7 +104,7 @@
   justify-content: center;
   width: 44px;
   height: 44px;
-  border-radius: 0;
+  border-radius: 4px;
   background: var(--glass-fill);
   border: 2px solid var(--glass-border);
   color: var(--text-secondary);
@@ -166,29 +163,13 @@
 .storeLink:focus-visible {
   outline: 2px solid var(--accent-steam);
   outline-offset: 2px;
-  border-radius: 0;
+  border-radius: 4px;
 }
 
 .storeIcon {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card,
-  .image,
-  .storeLink {
-    transition: none;
-  }
-
-  .card:hover {
-    transform: none;
-  }
-
-  .card:hover .image {
-    transform: none;
-  }
 }
 
 /* 가격, 할인, 스팀 덱 배지 줄, 값이 있을 때만 렌더됨 */
@@ -208,8 +189,8 @@
 
 .discount {
   padding: 1px 6px;
-  background: #4c6b22;
-  color: #beee11;
+  background: #a95c43;
+  color: #fff1e5;
   font-weight: 700;
 }
 
@@ -229,3 +210,34 @@
   font-size: 12px;
   font-weight: 600;
 }
+
+.media { border-radius: 9px 9px 0 0; }
+.title { word-break: normal; overflow-wrap: anywhere; }
+.meta { font-variant-numeric: tabular-nums; }
+.price { flex-wrap: wrap; gap: 5px; }
+.deckBadge { border: 1px solid #c8dfc94d; font-size: 11px; }
+.compact .body { gap: 8px; padding: 12px; }
+.compact .title { font-size: 16px; line-height: 1.4; }
+.compact .meta { font-size: 12px; gap: 6px; }
+.details { margin-top: auto; font-size: 12px; }
+.details summary { display: flex; align-items: center; justify-content: space-between; list-style: none; padding: 8px 0 0; color: var(--text-muted); cursor: pointer; min-height: 32px; transition: color 180ms ease; }
+.details summary > span { display: inline-block; transition: transform 220ms ease; }
+.details[open] summary { color: var(--accent-cream); }
+.details[open] summary > span { transform: rotate(45deg); }
+.details summary::-webkit-details-marker { display: none; }
+.drawer { position: absolute; top: calc(100% - 1px); left: -1px; right: -1px; padding: 0 12px 12px; background: var(--glass-fill); border: 1px solid #d5b79b66; border-top: 0; border-radius: 0 0 9px 9px; box-shadow: 0 18px 24px -12px #10131977; z-index: 5; animation: reveal 220ms cubic-bezier(.2,.75,.25,1) both; }
+.drawer::before { content: ''; display: block; height: 1px; background: var(--glass-border); margin: 0 0 12px; }
+.drawer p { color: var(--text-secondary); font-size: 12px; margin-bottom: 12px; line-height: 1.7; }
+.similarLink { display: flex; align-items: center; justify-content: space-between; background: #de896a12; color: var(--accent-cream); border: 1px solid #de896a38; padding: 10px 12px; border-radius: 5px; font-size: 12px; font-weight: 600; transition: background 180ms ease, border-color 180ms ease; }
+.similarLink:hover { background: #de896a26; border-color: #de896a80; }
+.drawer .storeLink { color: var(--text-secondary); font-size: 11px; font-weight: 500; padding-top: 10px; }
+.drawer .storeLink:hover { color: var(--accent-cream); }
+.card:has(.details[open]) { z-index: 4; border-color: #d5b79b66; border-radius: 10px 10px 0 0; }
+@keyframes reveal { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+@media (hover: hover) and (pointer: fine) {
+  .card:hover { transform: translateY(-4px) scale(1.025); z-index: 5; border-color: #d5b79b66; box-shadow: 0 16px 34px #10131966; }
+}
+@media (max-width: 540px) { .drawer { position: static; padding: 12px 0 0; border: 0; box-shadow: none; } .card:has(.details[open]) { border-radius: 10px; } }
+@media (prefers-reduced-motion: reduce) { .card, .image, .storeLink, .details summary, .details summary > span, .similarLink { transition: none; } .card:hover { transform: none; } .drawer { animation: none; } }
+
+.title { font-family: var(--font-ui); }

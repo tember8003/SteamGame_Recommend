@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Header from "@/components/Header";
 import WorkshopIntro from "@/components/WorkshopIntro";
 import GlassPanel from "@/components/ui/GlassPanel";
 import MatchResults from "@/components/MatchResults";
@@ -108,7 +107,7 @@ export default function MatchView({ initialQuery }: { initialQuery: string }) {
 
   return (
     <div className={styles.page}>
-      <Header />
+
 
       <main className={styles.main}>
         <WorkshopIntro place="explorer" title={t("match.title")} subtitle={t("match.subtitle")} />

@@ -1,24 +1,4 @@
-.btn {
-  composes: primary from "./PixelPrimitives.module.css";
-}
-
-.btn:focus-visible {
-  outline: 2px solid var(--accent-steam);
-  outline-offset: 2px;
-}
-
-.btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
+.btn { composes: primary from './PixelPrimitives.module.css'; }
 .steam { background: var(--btn-steam); }
-
-.glass {
-  background: var(--panel-deep);
-  border-color: var(--wood-dark);
-  color: var(--text-primary);
-  box-shadow: inset 0 0 0 2px var(--wood-light), 4px 4px var(--pixel-shadow);
-}
-
-.btn.glass:hover:not(:disabled) { background: #2b4246; color: var(--text-primary); }
+.glass { background: var(--panel-deep); border-color: var(--glass-border); color: var(--text-primary); }
+.btn.glass:hover:not(:disabled) { background: #343b40; }

@@ -17,8 +17,8 @@ export const baseGenres: Record<string, { id: string; ko: string; en: string; pr
   LIFE_FARMING: { id: 'farming', ko: '아늑한 농가', en: 'Cozy farmhouse', prop: 'plant' },
   HORROR_MYSTERY: { id: 'horror', ko: '달빛 서재', en: 'Midnight study', prop: 'candle' },
   RACING_SPORTS: { id: 'racing', ko: '트로피 차고', en: 'Trophy garage', prop: 'trophy' },
-  PUZZLE: { id: 'default', ko: '수수께끼 공방', en: 'Puzzle workshop', prop: 'puzzle' },
-  VISUAL_NOVEL: { id: 'default', ko: '이야기 쉼터', en: 'Story retreat', prop: 'books' },
+  PUZZLE: { id: 'puzzle', ko: '수수께끼 공방', en: 'Puzzle workshop', prop: 'puzzle' },
+  VISUAL_NOVEL: { id: 'story', ko: '이야기 쉼터', en: 'Story retreat', prop: 'books' },
 };
 const fallback = { id: 'default', ko: '여행자의 거점', en: 'Traveler’s base', prop: null };
 
@@ -28,7 +28,8 @@ export function baseTheme(profile?: GenreProfile | null) {
   const secondary = !insufficient && profile?.secondaryGenre ? baseGenres[profile.secondaryGenre] ?? null : null;
   return {
     ...(primary ?? fallback),
-    image: `/images/library/${primary && primary.id !== 'default' ? primary.id : 'rpg'}.webp`,
+    image: `/images/library/places/${primary?.id ?? 'traveler'}.webp`,
+    mobileImage: `/images/library/places/${primary?.id ?? 'traveler'}-mobile.webp`,
     secondary, insufficient, mixed: !insufficient && profile?.state === 'MIXED', legacy: !profile,
   };
 }

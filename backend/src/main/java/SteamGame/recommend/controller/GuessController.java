@@ -2,6 +2,7 @@ package SteamGame.recommend.controller;
 
 import SteamGame.recommend.domain.guess.dto.*;
 import SteamGame.recommend.domain.guess.service.GuessService;
+import SteamGame.recommend.domain.guess.service.ReviewGuessPoolNotReadyException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,11 +26,11 @@ public class GuessController {
     @Operation(summary = "Start review guess game session")
     @ApiResponse(responseCode = "200", description = "Success")
     @PostMapping("/start")
-    public ResponseEntity<ReviewGuessStartResponseDTO> startGame() {
+    public ResponseEntity<ReviewGuessStartResponseDTO> startGame(@RequestParam(defaultValue = "en") String lang) {
         try {
             log.info("Review guess game start request");
 
-            ReviewGuessStartResponseDTO response = guessService.startGame();
+            ReviewGuessStartResponseDTO response = guessService.startGame(lang);
 
             log.info("Review guess game started successfully with {} rounds", response.getRounds().size());
             return ResponseEntity.ok(response);
@@ -38,6 +39,13 @@ public class GuessController {
             log.error("Review guess game start error", e);
             throw e;
         }
+    }
+
+    // 준비 중 상태를 클라이언트가 구분해야 하므로 이 오류만 공개된 코드를 응답한다
+    @ExceptionHandler(ReviewGuessPoolNotReadyException.class)
+    public ResponseEntity<java.util.Map<String, String>> poolNotReady(ReviewGuessPoolNotReadyException e) {
+        return ResponseEntity.status(503).body(java.util.Map.of(
+                "errorCode", "REVIEW_GUESS_POOL_NOT_READY", "message", "REVIEW_GUESS_POOL_NOT_READY"));
     }
 
     @Operation(summary = "Submit answer for current round")

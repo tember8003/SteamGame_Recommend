@@ -34,7 +34,7 @@ export default function MatchResults({
       <div className={styles.grid}>
         {games.map((game, index) => (
           <div key={`${game.appid}-${index}`} className={styles.resultItem}>
-            <GameCard
+            <GameCard discovery
               game={game}
               feedback={{ context: "MATCH", rank: index }}
               explanation={explanations[index]}

@@ -1,6 +1,5 @@
 "use client";
 
-import Header from "@/components/Header";
 import WorkshopIntro from "@/components/WorkshopIntro";
 import Button from "@/components/ui/Button";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
@@ -14,7 +13,7 @@ export default function NotFound() {
   const locale = useLocale();
   return (
     <div className={styles.page}>
-      <Header />
+
       <main className={styles.main}>
         <WorkshopIntro place="village" title={t("notFound.title")} subtitle={t("notFound.desc")} />
         <Button variant="glass" href={localeHref(locale, "/")}>

@@ -3,7 +3,6 @@
 import { useRef, useState } from "react";
 import SteamIdGuide from "@/components/SteamIdGuide";
 import { normalizeSteamId } from "@/lib/steamId";
-import Header from "@/components/Header";
 import WorkshopIntro from "@/components/WorkshopIntro";
 import GlassPanel from "@/components/ui/GlassPanel";
 import RecommendResults, { type ReviewDisplayOptions } from "@/components/RecommendResults";
@@ -92,7 +91,7 @@ export default function ProfileRecommendPage() {
 
   return (
     <div className={styles.page}>
-      <Header />
+
 
       <main className={styles.main}>
         <WorkshopIntro place="archive" title={t("profile.title")} subtitle={t("profile.subtitle")} />

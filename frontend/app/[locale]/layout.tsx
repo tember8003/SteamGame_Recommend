@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import "../globals.css";
-import { gmarketSans } from "../fonts";
-import VillageBackground from "@/components/VillageBackground";
+import StorefrontBackground from "@/components/StorefrontBackground";
+import SiteShell from "@/components/SiteShell";
 import SiteMonitor from "@/components/SiteMonitor";
 import { LocaleProvider } from "@/lib/i18n/LocaleProvider";
 import { isLocale, LOCALES } from "@/lib/i18n/locales";
@@ -29,11 +29,10 @@ export default async function LocaleLayout({
   // proxy 를 거치지 않는 확장자 주소(/foo.php 같은)가 이 자리로 들어오면 404 로 보낸다
   if (!isLocale(locale)) notFound();
   return (
-    <html lang={locale} className={gmarketSans.variable}>
+    <html lang={locale} data-seed-color-mode="dark-only">
       <body>
-        <VillageBackground />
         <SiteMonitor />
-        <LocaleProvider locale={locale}>{children}</LocaleProvider>
+        <LocaleProvider locale={locale}><StorefrontBackground /><SiteShell>{children}</SiteShell></LocaleProvider>
       </body>
     </html>
   );

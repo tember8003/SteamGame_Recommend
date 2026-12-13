@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Header from "@/components/Header";
-import WorkshopIntro from "@/components/WorkshopIntro";
 import GlassPanel from "@/components/ui/GlassPanel";
 import { useT } from "@/lib/i18n/useT";
+import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { reviewGuessAnswer, reviewGuessResult, reviewGuessStart } from "@/lib/api";
 import { roundProgress } from "@/lib/miniGame";
 // Steam 리뷰 원문의 서식 태그(BBCode)를 지워 글자만 보여 준다
@@ -18,11 +17,15 @@ import type {
 import styles from "./page.module.css";
 
 type Phase = "start" | "playing" | "results";
-type Status = "idle" | "busy" | "error" | "rateLimited";
+type Status = "idle" | "busy" | "error" | "rateLimited" | "preparing";
 
 // 429 응답은 lib/api.ts 가 `POST ... failed: 429` 형태의 메시지로 던지므로 여기서 상태코드만 골라냄
 function isRateLimitError(error: unknown): boolean {
   return error instanceof Error && /\b429\b/.test(error.message);
+}
+
+function isPreparingError(error: unknown): boolean {
+  return error instanceof Error && /\b503\b/.test(error.message);
 }
 
 // 답변 결과가 나온 뒤 옵션 카드에 씌울 톤을 고름, 정답 카드는 항상 correct,내가 고른 오답만 incorrect 로 표시함
@@ -76,10 +79,10 @@ function XIcon() {
 // onRetry 를 주면 에러,요청 과다 문구 아래에 재시도 버튼을 같이 보여줌(결과 조회처럼 막다른 상태를 벗어날 수단이 따로 없는 경우에 씀)
 function Notice({ status, onRetry }: { status: Status; onRetry?: () => void }) {
   const t = useT();
-  if (status === "error" || status === "rateLimited") {
+  if (status === "error" || status === "rateLimited" || status === "preparing") {
     return (
       <div className={styles.notice}>
-        <p>{status === "rateLimited" ? t("game.rateNotice") : t("game.errorNotice")}</p>
+        <p>{status === "preparing" ? t("reviewGuess.preparingNotice") : status === "rateLimited" ? t("game.rateNotice") : t("game.errorNotice")}</p>
         {onRetry ? (
           <button type="button" className={styles.retryBtn} onClick={onRetry}>
             {t("reviewGuess.tryAgain")}
@@ -91,9 +94,46 @@ function Notice({ status, onRetry }: { status: Status; onRetry?: () => void }) {
   return null;
 }
 
+function ReviewClue({ text, positive, machineTranslated, original }: {
+  text: string; positive: boolean; machineTranslated?: boolean; original?: string | null;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  const [showOriginal, setShowOriginal] = useState(false);
+  const translated = locale === "ko" && machineTranslated;
+  const plainText = stripSteamMarkup(translated && showOriginal && original ? original : text);
+  const expandable = plainText.length > 360 || plainText.split(/\r\n|\n|\r/).length > 6;
+  return (
+    <article className={`${styles.reviewCard} ${positive ? styles.positive : styles.negative}`}>
+      <h3>{t(positive ? "reviewGuess.positiveReview" : "reviewGuess.negativeReview")}</h3>
+      {translated ? (
+        <div className={styles.translationControls}>
+          <span>{t("reviewGuess.machineTranslated")}</span>
+          {original ? (
+            <button type="button" className={styles.translationToggle} onClick={() => setShowOriginal((value) => !value)}>
+              {t(showOriginal ? "reviewGuess.showTranslation" : "reviewGuess.showOriginal")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <p className={`${styles.reviewText} ${styles.reviewPreview}`}>{plainText}</p>
+      {expandable ? (
+        <details className={styles.reviewDetails}>
+          <summary>
+            <span className={styles.readMore}>{t("reviewGuess.readFullReview")} +</span>
+            <span className={styles.readLess}>{t("reviewGuess.collapseReview")} −</span>
+          </summary>
+          <p className={styles.reviewText}>{plainText}</p>
+        </details>
+      ) : null}
+    </article>
+  );
+}
+
 // 원본 review-guess.html(리뷰 두 개를 읽고 어느 게임인지 맞히는 미니게임)을 /steam/review-guess 라우트로 옮김
 export default function ReviewGuessPage() {
   const t = useT();
+  const locale = useLocale();
   const [phase, setPhase] = useState<Phase>("start");
   const [status, setStatus] = useState<Status>("idle");
   const [session, setSession] = useState<ReviewGuessStartResponse | null>(null);
@@ -116,8 +156,16 @@ export default function ReviewGuessPage() {
   const mountedRef = useRef(true);
   // 마지막 라운드 답변 뒤 결과 화면으로 넘어가는 예약 타이머, 언마운트 시 취소함
   const resultsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const questionHeadingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
+    // 다음 문제와 결과의 시작점을 보여 주어 이전 선택지 위치에 머무르지 않게 한다.
+    if (phase !== "start") questionHeadingRef.current?.focus();
+  }, [phase, currentRoundIndex]);
+
+  useEffect(() => {
+    // 개발 모드에서 효과를 다시 설정할 때도 응답을 받을 수 있도록 복구한다.
+    mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       if (resultsTimerRef.current !== null) {
@@ -130,7 +178,7 @@ export default function ReviewGuessPage() {
   async function handleStart() {
     setStatus("busy");
     try {
-      const data = await reviewGuessStart();
+      const data = await reviewGuessStart(locale);
       if (!mountedRef.current) return;
       setSession(data);
       setCurrentRoundIndex(0);
@@ -141,7 +189,7 @@ export default function ReviewGuessPage() {
       setStatus("idle");
     } catch (error) {
       if (!mountedRef.current) return;
-      setStatus(isRateLimitError(error) ? "rateLimited" : "error");
+      setStatus(isPreparingError(error) ? "preparing" : isRateLimitError(error) ? "rateLimited" : "error");
     }
   }
 
@@ -215,7 +263,7 @@ export default function ReviewGuessPage() {
 
   return (
     <div className={styles.page}>
-      <Header />
+
 
       {showOverlay ? (
         <div className={styles.overlay}>
@@ -226,22 +274,21 @@ export default function ReviewGuessPage() {
       ) : null}
 
       <main className={styles.main}>
-        <WorkshopIntro place="fortune" title={t("reviewGuess.title")} subtitle={t("reviewGuess.subtitle")} />
+        <header className={styles.intro}>
+          <p className={styles.eyebrow}>REVIEW QUIZ</p>
+          <h1>{t("reviewGuess.title")}</h1>
+          <p>{t("reviewGuess.subtitle")}</p>
+        </header>
 
         {phase === "start" ? (
           <GlassPanel as="section" className={styles.card}>
             <h2 className={styles.cardTitle}>{t("reviewGuess.rules")}</h2>
             <p className={styles.description}>{t("reviewGuess.rulesDesc")}</p>
-            <div className={styles.rules}>
-              <h4>{t("reviewGuess.howToPlay")}</h4>
-              <ul>
-                <li>{t("reviewGuess.rule1")}</li>
-                <li>{t("reviewGuess.rule2")}</li>
-                <li>{t("reviewGuess.rule3")}</li>
-                <li>{t("reviewGuess.rule4")}</li>
-                <li>{t("reviewGuess.rule5")}</li>
-              </ul>
-            </div>
+            <ol className={styles.rules}>
+              <li><span>01</span>{t("reviewGuess.rule1")}</li>
+              <li><span>02</span>{t("reviewGuess.rule2")}</li>
+              <li><span>03</span>{t("reviewGuess.rule3")}</li>
+            </ol>
             <button type="button" className={styles.primaryBtn} onClick={handleStart} disabled={busy}>
               {busy ? <span className={styles.spinner} aria-hidden="true" /> : null}
               {t("reviewGuess.start")}
@@ -252,50 +299,22 @@ export default function ReviewGuessPage() {
 
         {phase === "playing" && currentRound ? (
           <GlassPanel as="section" className={styles.gameCard}>
-            <div className={styles.gameLayout}>
-              <div className={styles.gameLeft}>
-                <div className={styles.progressBar}>
-                  <div className={styles.progressFill} style={{ width: `${progress.percent}%` }} />
-                </div>
-                <div className={styles.roundInfo}>
-                  <div className={styles.roundTitle}>{t("game.round", { n: currentRoundIndex + 1 })}</div>
-                  <div className={styles.scoreDisplay}>
-                    {t("reviewGuess.score", { score, total: totalRounds })}
-                  </div>
-                  <div className={styles.roundSubtitle}>{t("reviewGuess.readGuess")}</div>
-                </div>
-
-                <div className={styles.reviewSection}>
-                  <div className={styles.reviewSectionHeader}>
-                    <h3>{t("reviewGuess.reviews")}</h3>
-                    <p>{t("reviewGuess.reviewsHint")}</p>
-                  </div>
-
-                  <div className={styles.reviewContent}>
-                    <div className={`${styles.reviewCard} ${styles.positive}`}>
-                      <h4>{t("reviewGuess.positiveReview")}</h4>
-                      <div className={styles.reviewText}>{stripSteamMarkup(currentRound.positiveReview)}</div>
-                    </div>
-                    <div className={`${styles.reviewCard} ${styles.negative}`}>
-                      <h4>{t("reviewGuess.negativeReview")}</h4>
-                      <div className={styles.reviewText}>{stripSteamMarkup(currentRound.negativeReview)}</div>
-                    </div>
-                  </div>
-                </div>
+            <div className={styles.roundHeader}>
+              <div className={styles.roundInfo}>
+                <h2 ref={questionHeadingRef} tabIndex={-1} className={styles.roundTitle}>{t("game.round", { n: currentRoundIndex + 1 })}</h2>
+                <span className={styles.roundCount}>{String(currentRoundIndex + 1).padStart(2, "0")} / {String(totalRounds).padStart(2, "0")}</span>
               </div>
-
-              <div className={styles.gameRight}>
-                {answer ? (
-                  <div className={`${styles.answerFeedback} ${answer.correct ? styles.feedbackCorrect : styles.feedbackIncorrect}`}>
-                    {answer.correct ? <CheckIcon /> : <XIcon />}
-                    <span>
-                      {answer.correct
-                        ? t("reviewGuess.correct", { name: answer.correctGameName })
-                        : t("reviewGuess.wrong", { name: answer.correctGameName })}
-                    </span>
-                  </div>
-                ) : null}
-
+              <div className={styles.scoreDisplay}>{t("reviewGuess.score", { score, total: totalRounds })}</div>
+            </div>
+            <div className={styles.progressBar} role="progressbar" aria-label={t("reviewGuess.progress")} aria-valuemin={0} aria-valuemax={totalRounds} aria-valuenow={currentRoundIndex + 1}>
+                  <div className={styles.progressFill} style={{ width: `${progress.percent}%` }} />
+            </div>
+            <section className={styles.reviewContent} aria-label={t("reviewGuess.reviews")}>
+              <ReviewClue key={`${currentRoundIndex}-positive`} text={currentRound.positiveReview} positive machineTranslated={currentRound.machineTranslated} original={currentRound.positiveReviewOriginal} />
+              <ReviewClue key={`${currentRoundIndex}-negative`} text={currentRound.negativeReview} positive={false} machineTranslated={currentRound.machineTranslated} original={currentRound.negativeReviewOriginal} />
+            </section>
+            <section className={styles.choices} aria-labelledby="review-game-question">
+              <h3 id="review-game-question">{t("reviewGuess.chooseGame")}</h3>
                 <Notice
                   status={status}
                   onRetry={
@@ -306,7 +325,7 @@ export default function ReviewGuessPage() {
                 />
 
                 <div className={styles.gameOptions}>
-                  {currentRound.gameOptions.map((game) => {
+                  {currentRound.gameOptions.map((game, index) => {
                     const tone = optionTone(game, answer, selectedGameId);
                     const isPreAnswerSelected = !answered && selectedGameId === game.appid;
                     const cls = [
@@ -322,35 +341,44 @@ export default function ReviewGuessPage() {
                         key={game.appid}
                         type="button"
                         className={cls}
+                        aria-label={game.name}
+                        aria-pressed={selectedGameId === game.appid}
                         disabled={answered || selectedGameId !== null}
                         onClick={() => handleSelectGame(game.appid)}
                       >
                         {game.imageUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={game.imageUrl} alt={game.name} className={styles.optionImage} />
-                        ) : null}
+                          <img src={game.imageUrl} alt="" className={styles.optionImage} />
+                        ) : <div className={styles.optionImage} aria-hidden="true" />}
                         <div className={styles.optionInfo}>
+                          <span className={styles.optionNumber} aria-hidden="true">0{index + 1}</span>
                           <div className={styles.optionTitle}>{game.name}</div>
-                          <div className={styles.optionDescription}>{game.description || t("reviewGuess.noDescription")}</div>
+                          {tone ? <span className={styles.optionMark}>{tone === "correct" ? <CheckIcon /> : <XIcon />}</span> : null}
                         </div>
                       </button>
                     );
                   })}
                 </div>
-
+              <div className={styles.answerArea} aria-live="polite">
+                {answer ? (
+                  <div className={`${styles.answerFeedback} ${answer.correct ? styles.feedbackCorrect : styles.feedbackIncorrect}`}>
+                    {answer.correct ? <CheckIcon /> : <XIcon />}
+                    <span>{answer.correct ? t("reviewGuess.correct", { name: answer.correctGameName }) : t("reviewGuess.wrong", { name: answer.correctGameName })}</span>
+                  </div>
+                ) : <p className={styles.answerHint}>{t("reviewGuess.selectHint")}</p>}
                 {answer && !answer.gameCompleted ? (
                   <button type="button" className={styles.nextBtn} onClick={handleNextRound}>
                     {t("reviewGuess.nextRound")}
                   </button>
                 ) : null}
               </div>
-            </div>
+            </section>
           </GlassPanel>
         ) : null}
 
         {phase === "results" && result ? (
           <GlassPanel as="section" className={styles.card}>
-            <h2 className={styles.cardTitle}>{t("reviewGuess.finalResults")}</h2>
+            <h2 ref={questionHeadingRef} tabIndex={-1} className={styles.cardTitle}>{t("reviewGuess.finalResults")}</h2>
             <div className={styles.resultHeader}>
               <div className={styles.finalScore}>
                 {result.correctAnswers}/{result.totalRounds}

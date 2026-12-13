@@ -13,6 +13,7 @@ import StationEmblem, { type StationKind } from './StationEmblem';
 import TastePortrait from '../taste/TastePortrait';
 import { getTasteType } from '@/lib/taste/catalog';
 import { GamePicks, AbandonedGenre } from './LibraryPicks';
+import LibraryAmbience from './LibraryAmbience';
 
 function Memory({ game, locale, rank }: { game: PlayedGame; locale: Locale; rank: number }) {
   const [failed, setFailed] = useState(false);
@@ -49,8 +50,14 @@ export default function LibraryBase({ data, locale, onSave, saving = false }: {
 
   return <section className={styles.base} data-theme={theme.id} aria-label={theme[locale]}>
     <div className={styles.scene}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className={styles.backdrop} src={theme.image} width={1672} height={941} alt="" fetchPriority="high" />
+      <div className={styles.scenery} aria-hidden="true">
+        <picture>
+          <source media="(max-width: 800px)" srcSet={theme.mobileImage} />
+          {/* 미리 최적화한 픽셀 원화가 추가 보간 없이 표시되도록 한다. */}
+          <img className={styles.backdrop} src={theme.image} width={1280} height={720} alt="" fetchPriority="high" />
+        </picture>
+        <LibraryAmbience place={theme.id} />
+      </div>
       <header className={styles.sceneHeading}><p>{b.eyebrow}</p><h2>{theme[locale]}</h2><span>{theme.mixed ? b.mixed : b.welcome}</span></header>
       <div className={styles.hud}><div><span>{c.owned}</span><strong>{numberText(data.stats.ownedCount, locale)}</strong></div><div><span>{c.hours}</span><strong>{h(data.stats.totalHours)}</strong></div></div>
       <div className={styles.stations} role="tablist" aria-label={b.stations}>
@@ -61,11 +68,12 @@ export default function LibraryBase({ data, locale, onSave, saving = false }: {
           if (event.key === 'Home') next = 0; if (event.key === 'End') next = 3;
           if (next !== undefined) { event.preventDefault(); setSelected(next); tabs.current[next]?.focus(); }
         }}>
-          <StationEmblem kind={icons[index]} /><span>{name}</span><small>{b.enter}</small>
+          <span className={styles.stationNumber} aria-hidden="true">0{index + 1}</span>
+          <StationEmblem kind={icons[index]} /><span className={styles.stationName}>{name}</span><small><span aria-hidden="true">{selected === index ? '▶ ' : ''}</span>{b.enter}</small>
         </button>)}
       </div>
     </div>
-    <div className={styles.sceneFooter}><p>{b.guide}</p>{theme.prop === 'puzzle' || theme.prop === 'books' ? <span aria-label={theme.prop === 'puzzle' ? b.puzzleProp : b.booksProp}>{theme.prop === 'puzzle' ? b.puzzleProp : b.booksProp}</span> : null}{theme.insufficient ? <p>{b.insufficient}</p> : null}{theme.secondary ? <span>{b.secondary} · {theme.secondary[locale]}</span> : null}</div>
+    <div className={styles.sceneFooter}><p>{b.guide}</p>{theme.prop === 'puzzle' || theme.prop === 'books' ? <span aria-label={theme.prop === 'puzzle' ? b.puzzleProp : b.booksProp}>{theme.prop === 'puzzle' ? b.puzzleProp : b.booksProp}</span> : null}{theme.insufficient ? <p>{b.insufficient}</p> : null}{theme.secondary ? <span>{b.secondary} / {theme.secondary[locale]}</span> : null}</div>
 
     <section id="base-panel" className={styles.panel} role="tabpanel" aria-labelledby={`base-tab-${selected}`} tabIndex={0}>
       <header className={styles.panelHeading}><div><p>PLAYER RECORD / 0{selected + 1}</p><h2>{stations[selected]}</h2></div>{onSave ? <button className={styles.save} disabled={saving} type="button" onClick={() => onSave(selected)}>{b.save} ↓</button> : null}</header>

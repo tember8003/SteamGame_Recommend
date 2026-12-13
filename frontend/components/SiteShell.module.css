@@ -1,0 +1,24 @@
+.shell { width: min(1280px, calc(100% - 80px)); margin: 88px auto 48px; background: var(--profile-panel); border: 1px solid var(--glass-border); border-radius: 12px; box-shadow: 0 24px 80px #10131966; backdrop-filter: blur(10px); }
+.body { display: grid; grid-template-columns: 196px minmax(0, 1fr); }
+.sidebar { border-right: 1px solid var(--glass-border); padding: 24px 14px; }
+.nav { position: sticky; top: 24px; }
+.nav section + section { border-top: 1px solid var(--glass-border); margin-top: 18px; padding-top: 18px; }
+.nav h2 { color: var(--accent-cream); font-size: 11px; font-weight: 600; letter-spacing: .06em; margin: 0 12px 10px; }
+.nav a { display: flex; align-items: center; gap: 10px; padding: 10px 11px; margin: 2px 0; border-radius: 6px; font-size: 13px; color: var(--text-secondary); transition: background 150ms, color 150ms; min-height: 40px; }
+.nav a:hover { background: #f5d8ae0a; color: var(--text-primary); }
+.nav a[aria-current] { background: #cf7d602b; color: var(--text-primary); }
+.navIcon { display: inline-flex; width: 19px; flex: 0 0 19px; color: var(--accent-cream); font-size: 11px; }
+.content { min-width: 0; container-type: inline-size; }
+.shopNote { display: flex; gap: 8px; align-items: center; font-size: 11px; color: var(--text-muted); padding: 22px 10px 4px; }
+.shopNote span { width: 6px; height: 6px; background: var(--accent-violet); border-radius: 50%; flex-shrink: 0; }
+.nav .allFeatures { font-size: 11px; color: var(--text-muted); }
+.skip { position: fixed; top: 8px; left: 12px; z-index: 100; padding: 12px 20px; background: var(--accent-cream); color: #242326; transform: translateY(-200px); }
+.skip:focus { transform: translateY(0); }
+@media (max-width: 1100px) { .shell { width: calc(100% - 32px); margin-top: 56px; } .body { grid-template-columns: 176px minmax(0,1fr); } .sidebar { padding-inline: 8px; } }
+@media (max-width: 900px) { .shell { width: calc(100% - 24px); margin-top: 48px; } .body { display: block; } .sidebar { display: none; } }
+@media (max-width: 540px) { .shell { width: 100%; margin-top: 30px; margin-bottom: 0; border-radius: 10px 10px 0 0; border-inline: 0; } }
+
+.nav a { font-family: var(--font-ui); font-size: 12px; }
+.nav h2 { font-family: var(--font-ui); }
+.shell:has([data-graph-expanded="true"]) { backdrop-filter: none; }
+.content:has([data-graph-expanded="true"]) { container-type: normal; }

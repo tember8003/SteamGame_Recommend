@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Header from "@/components/Header";
 import WorkshopIntro from "@/components/WorkshopIntro";
 import GlassPanel from "@/components/ui/GlassPanel";
 import RecommendResults, { type ReviewDisplayOptions } from "@/components/RecommendResults";
@@ -90,7 +89,7 @@ export default function InputView({ initialQuery }: { initialQuery: string }) {
 
   return (
     <div className={styles.page}>
-      <Header />
+
 
       <main className={styles.main}>
         <WorkshopIntro place="explorer" title={t("input.title")} subtitle={t("input.subtitle")} />

@@ -1,0 +1,30 @@
+CREATE TABLE review_quiz_items (
+    id BIGSERIAL PRIMARY KEY,
+    batch_id VARCHAR(64) NOT NULL,
+    appid BIGINT NOT NULL REFERENCES games(appid),
+    status VARCHAR(16) NOT NULL CHECK (status IN ('APPROVED', 'DISABLED')),
+    pos_review_id VARCHAR(32) NOT NULL UNIQUE,
+    pos_language VARCHAR(32) NOT NULL,
+    pos_created_at TIMESTAMPTZ NOT NULL,
+    pos_text TEXT NOT NULL,
+    pos_text_sha256 CHAR(64) NOT NULL,
+    pos_text_ko TEXT NOT NULL,
+    pos_text_ko_sha256 CHAR(64) NOT NULL,
+    neg_review_id VARCHAR(32) NOT NULL UNIQUE,
+    neg_language VARCHAR(32) NOT NULL,
+    neg_created_at TIMESTAMPTZ NOT NULL,
+    neg_text TEXT NOT NULL,
+    neg_text_sha256 CHAR(64) NOT NULL,
+    neg_text_ko TEXT NOT NULL,
+    neg_text_ko_sha256 CHAR(64) NOT NULL,
+    fetched_at TIMESTAMPTZ NOT NULL,
+    review_model VARCHAR(100) NOT NULL,
+    review_prompt_version VARCHAR(32) NOT NULL,
+    translation_model VARCHAR(100) NOT NULL,
+    translation_prompt_version VARCHAR(32) NOT NULL,
+    approved_at TIMESTAMPTZ NOT NULL,
+    imported_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK (pos_review_id <> neg_review_id)
+);
+
+CREATE INDEX idx_review_quiz_items_status_appid ON review_quiz_items(status, appid);

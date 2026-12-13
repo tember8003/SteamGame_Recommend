@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Header from "@/components/Header";
 import WorkshopIntro from "@/components/WorkshopIntro";
 import GlassPanel from "@/components/ui/GlassPanel";
 import RecommendResults, { type ReviewDisplayOptions } from "@/components/RecommendResults";
@@ -109,7 +108,7 @@ export default function RandomRecommendPage() {
 
   return (
     <div className={styles.page}>
-      <Header />
+
 
       {loading ? (
         <div className={styles.overlay}>
