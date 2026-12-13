@@ -1,3 +1,5 @@
+import { REVIEW_GUESS_PATH, REVIEW_GUESS_PUBLIC } from "@/lib/features";
+
 export const SITE_URL = "https://playalike.online";
 export const SITE_NAME = "Playalike";
 
@@ -15,7 +17,9 @@ export const INDEX_ROUTES = {
   similar: "/steam/similar",
   graph: "/steam/graph",
   choice: "/steam/choice",
-  reviewGuess: "/steam/review-guess",
+  reviewGuess: REVIEW_GUESS_PATH,
 } as const;
 
 export type RouteKey = keyof typeof INDEX_ROUTES;
+
+export const HIDDEN_ROUTES: ReadonlySet<RouteKey> = new Set<RouteKey>(REVIEW_GUESS_PUBLIC ? [] : ["reviewGuess"]);

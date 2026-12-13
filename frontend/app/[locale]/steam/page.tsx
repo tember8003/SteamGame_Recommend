@@ -7,6 +7,7 @@ import { localeHref } from "@/lib/i18n/routing";
 import { useT } from "@/lib/i18n/useT";
 import styles from "./page.module.css";
 import { recordTasteEvent } from "@/lib/taste/api";
+import { REVIEW_GUESS_PATH, REVIEW_GUESS_PUBLIC } from "@/lib/features";
 
 type Feature = { key: string; href: string; cta: "start" | "play" };
 const GROUPS: { id: string; name: string; cards: Feature[] }[] = [
@@ -24,7 +25,7 @@ const GROUPS: { id: string; name: string; cards: Feature[] }[] = [
   ] },
   { id: "minigames", name: "hub.gameSection", cards: [
     { key: "choice", href: "/steam/choice", cta: "play" },
-    { key: "reviewGuess", href: "/steam/review-guess", cta: "play" },
+    ...(REVIEW_GUESS_PUBLIC ? [{ key: "reviewGuess", href: REVIEW_GUESS_PATH, cta: "play" as const }] : []),
   ] },
 ];
 

@@ -7,6 +7,16 @@ import { INDEX_ROUTES, type RouteKey } from "../routes";
 const ROUTE_KEYS = Object.keys(INDEX_ROUTES) as RouteKey[];
 
 describe("buildMetadata", () => {
+  it("리뷰 맞히기는 색인을 막고 직접 접근용 canonical 은 유지한다", () => {
+    const m = buildMetadata("ko", "reviewGuess");
+    expect(m.robots).toEqual({ index: false, follow: false });
+    expect(m.alternates?.canonical).toBe("/ko/steam/review-guess");
+  });
+
+  it("다른 공개 화면에는 색인 제한을 추가하지 않는다", () => {
+    expect(buildMetadata("ko", "similar").robots).toBeUndefined();
+  });
+
   it("화면 이름 뒤에 서비스 이름을 붙이고 canonical 과 세 개의 hreflang 을 준다", () => {
     const m = buildMetadata("en", "input");
     expect(m.title).toBe(`${en.meta.input.title} | Playalike`);

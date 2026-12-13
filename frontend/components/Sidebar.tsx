@@ -5,6 +5,7 @@ import { useLocale } from '@/lib/i18n/LocaleProvider';
 import { localeHref } from '@/lib/i18n/routing';
 import styles from './SiteShell.module.css';
 import { recordTasteEvent } from '@/lib/taste/api';
+import { REVIEW_GUESS_PATH, REVIEW_GUESS_PUBLIC } from '@/lib/features';
 
 const groups = [
   { label: ['게임 탐색', 'DISCOVER'], links: [
@@ -24,7 +25,7 @@ const groups = [
   ] },
   { label: ['잠깐 쉬어가기', 'TAKE A BREAK'], links: [
     ['/steam/choice', '게임 월드컵', 'Game tournament', 'cup'],
-    ['/steam/review-guess', '리뷰 맞히기', 'Guess the review', 'game'],
+    ...(REVIEW_GUESS_PUBLIC ? [[REVIEW_GUESS_PATH, '리뷰 맞히기', 'Guess the review', 'game']] : []),
   ] },
 ];
 const paths: Record<string, string> = {

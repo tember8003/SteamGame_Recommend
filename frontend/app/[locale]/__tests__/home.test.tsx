@@ -12,9 +12,10 @@ describe('홈과 공통 탐색', () => {
     const { container } = render(<LocaleProvider locale={locale}><SiteShell><Home /></SiteShell></LocaleProvider>);
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getAllByRole('banner')).toHaveLength(1);
-    for (const path of ['/taste/test', '/steam/choice', '/library', '/steam', '/steam/review-guess', '/steam/random', '/steam/input', '/steam/similar']) {
+    for (const path of ['/taste/test', '/steam/choice', '/library', '/steam', '/steam/random', '/steam/input', '/steam/similar']) {
       expect(container.querySelector(`a[href="/${locale}${path}"]`)).toBeInTheDocument();
     }
+    expect(container.querySelector(`a[href="/${locale}/steam/review-guess"]`)).toBeNull();
   });
   it('자바스크립트 실행 전 HTML에도 실제 게임과 주요 링크가 있다', () => {
     const html = renderToString(<LocaleProvider locale="en"><SiteShell><Home /></SiteShell></LocaleProvider>);

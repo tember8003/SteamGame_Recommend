@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { DEFAULT_LOCALE, isLocale, LOCALES, type Locale } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/messages";
-import { INDEX_ROUTES, SITE_NAME, type RouteKey } from "./routes";
+import { HIDDEN_ROUTES, INDEX_ROUTES, SITE_NAME, type RouteKey } from "./routes";
 
 const OG_LOCALE: Record<Locale, string> = { en: "en_US", ko: "ko_KR" };
 
@@ -15,6 +15,7 @@ export function buildMetadata(locale: Locale, route: RouteKey): Metadata {
   return {
     title,
     description: text.description,
+    ...(HIDDEN_ROUTES.has(route) ? { robots: { index: false, follow: false } } : {}),
     alternates: {
       canonical: url,
       // x-default 는 언어를 골라 옮겨 주는 언어 없는 주소다
