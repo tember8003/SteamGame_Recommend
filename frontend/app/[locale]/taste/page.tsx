@@ -9,8 +9,8 @@ type Props = { params: Promise<{ locale: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
   const ko = locale === 'ko';
-  const title = ko ? '16가지 게이머 유형 도감 | Playalike' : '16 player characters | Playalike';
-  const description = ko ? '익숙한 게임 캐릭터로 만나는 16가지 플레이 취향. 나와 닮은 캐릭터를 찾아보세요.' : 'Explore sixteen play styles through familiar game characters.';
+  const title = ko ? '16가지 게이머 유형 도감 | Playalike' : '16 Gamer Types and Play Styles | Playalike';
+  const description = ko ? '탐험과 성장, 서사와 시스템, 여유와 도전, 솔로와 파티 성향으로 나뉜 16가지 게이머 유형을 둘러보세요. 도트 캐릭터와 함께 나와 닮은 플레이 스타일을 찾아봅니다.' : 'Explore 16 gamer types through pixel-art characters. Discover how exploration, progression, story, systems, challenge and social play shape each play style.';
   const url = `${SITE_URL}/${locale}/taste`;
   const image = `${SITE_URL}/images/taste/GMHS.png`;
   return {

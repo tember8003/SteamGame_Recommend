@@ -25,8 +25,8 @@ describe('taste pages', () => {
   });
   it('gives the atlas its own social preview rather than inheriting home metadata', async () => {
     const meta = await atlasMetadata({ params: Promise.resolve({ locale: 'en' }) });
-    expect(meta.openGraph).toMatchObject({ url: 'https://playalike.online/en/taste', title: '16 player characters | Playalike' });
-    expect(meta.twitter).toMatchObject({ title: '16 player characters | Playalike' });
+    expect(meta.openGraph).toMatchObject({ url: 'https://playalike.online/en/taste', title: '16 Gamer Types and Play Styles | Playalike' });
+    expect(meta.twitter).toMatchObject({ title: '16 Gamer Types and Play Styles | Playalike' });
   });
   it('rejects invalid codes and locales rather than displaying the wrong character', async () => {
     await expect(TypePage({ params: Promise.resolve({ locale: 'ko', code: 'XXXX' }) })).rejects.toThrow('NEXT_NOT_FOUND');
