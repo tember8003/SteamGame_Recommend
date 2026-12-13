@@ -225,19 +225,19 @@
 .details[open] summary { color: var(--accent-cream); }
 .details[open] summary > span { transform: rotate(45deg); }
 .details summary::-webkit-details-marker { display: none; }
-.drawer { position: absolute; top: calc(100% - 1px); left: -1px; right: -1px; padding: 0 12px 12px; background: var(--glass-fill); border: 1px solid #d5b79b66; border-top: 0; border-radius: 0 0 9px 9px; box-shadow: 0 18px 24px -12px #10131977; z-index: 5; animation: reveal 220ms cubic-bezier(.2,.75,.25,1) both; }
-.drawer::before { content: ''; display: block; height: 1px; background: var(--glass-border); margin: 0 0 12px; }
-.drawer p { color: var(--text-secondary); font-size: 12px; margin-bottom: 12px; line-height: 1.7; }
+.drawer { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding-top: 12px; animation: reveal 220ms cubic-bezier(.2,.75,.25,1) both; }
+.drawer::before { content: ''; display: block; height: 1px; background: var(--glass-border); margin: 0; }
+.drawer p { color: var(--text-secondary); font-size: 12px; margin: 0; line-height: 1.7; }
 .similarLink { display: flex; align-items: center; justify-content: space-between; background: #de896a12; color: var(--accent-cream); border: 1px solid #de896a38; padding: 10px 12px; border-radius: 5px; font-size: 12px; font-weight: 600; transition: background 180ms ease, border-color 180ms ease; }
 .similarLink:hover { background: #de896a26; border-color: #de896a80; }
-.drawer .storeLink { color: var(--text-secondary); font-size: 11px; font-weight: 500; padding-top: 10px; }
+.drawer .storeLink { margin-top: 0; padding-top: 0; color: var(--text-secondary); font-size: 11px; font-weight: 500; }
 .drawer .storeLink:hover { color: var(--accent-cream); }
-.card:has(.details[open]) { z-index: 4; border-color: #d5b79b66; border-radius: 10px 10px 0 0; }
+.card:has(.details[open]) { z-index: 4; border-color: #d5b79b66; border-radius: 10px; }
 @keyframes reveal { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
 @media (hover: hover) and (pointer: fine) {
   .card:hover { transform: translateY(-4px) scale(1.025); z-index: 5; border-color: #d5b79b66; box-shadow: 0 16px 34px #10131966; }
 }
-@media (max-width: 540px) { .drawer { position: static; padding: 12px 0 0; border: 0; box-shadow: none; } .card:has(.details[open]) { border-radius: 10px; } }
+
 @media (prefers-reduced-motion: reduce) { .card, .image, .storeLink, .details summary, .details summary > span, .similarLink { transition: none; } .card:hover { transform: none; } .drawer { animation: none; } }
 
 .title { font-family: var(--font-ui); }
