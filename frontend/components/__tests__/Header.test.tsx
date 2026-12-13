@@ -10,7 +10,7 @@ describe('공통 탐색', () => {
   it('현재 기능을 사이드바에서 표시한다', () => {
     vi.mocked(usePathname).mockReturnValue('/ko/steam/input');
     render(<LocaleProvider locale="ko"><Sidebar /></LocaleProvider>);
-    expect(screen.getByRole('link', { name: /AI 문장 추천/ })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: /설명으로 찾기/ })).toHaveAttribute('aria-current', 'page');
   });
   it('검색은 현재 언어의 기존 조건 맞춤 화면으로 전달한다', () => {
     render(<LocaleProvider locale="ko"><Header /></LocaleProvider>);
@@ -26,7 +26,7 @@ describe('공통 탐색', () => {
     render(<LocaleProvider locale="ko"><Header /></LocaleProvider>);
     fireEvent.click(screen.getByRole('button', { name: '메뉴 열기' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: /AI 문장 추천/ }));
+    fireEvent.click(screen.getByRole('link', { name: /설명으로 찾기/ }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

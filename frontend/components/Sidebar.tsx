@@ -11,7 +11,7 @@ const groups = [
   { label: ['게임 탐색', 'DISCOVER'], links: [
     ['/', '둘러보기', 'Browse', 'grid'],
     ['/steam/similar', '비슷한 게임 찾기', 'Similar games', 'search'],
-    ['/steam/input', 'AI 문장 추천', 'Describe a game', 'spark'],
+    ['/steam/input', '설명으로 찾기', 'Describe a game', 'spark'],
     ['/steam/match', '조건 맞춤 추천', 'Find your match', 'filter'],
     ['/steam/random', '태그 랜덤', 'Tag shuffle', 'tag'],
     ['/steam/graph', '유사도 그래프', 'Similarity map', 'graph'],

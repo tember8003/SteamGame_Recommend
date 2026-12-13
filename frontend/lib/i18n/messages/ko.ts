@@ -228,6 +228,7 @@ export const ko: Messages = {
     footer: "Valve 와 무관합니다. Playalike 는 독립 프로젝트입니다.",
   },
   hub: {
+    all: "전체",
     title: "모든 기능",
     subtitle: "게임을 찾고, 플레이 기록을 살펴보고, 미니게임을 즐겨보세요.",
     recSection: "게임 추천",
@@ -236,7 +237,7 @@ export const ko: Messages = {
     cta: { start: "시작", play: "플레이" },
     cards: {
       random: { title: "태그 기반 랜덤", desc: "선호 장르와 스타일을 골라 무작위로 게임을 발견해요" },
-      input: { title: "AI 문장 추천", desc: "원하는 장르나 분위기를 문장으로 설명하고 게임을 추천받아요" },
+      input: { title: "설명으로 찾기", desc: "원하는 장르나 분위기를 문장으로 설명하고 게임을 추천받아요" },
       match: { title: "조건 맞춤 추천", desc: "예산, 인원, 언어 같은 조건에 맞는 게임을 찾아요" },
       library: { title: "라이브러리 분석", desc: "장르별 거점에서 수집 기록과 성향, 오래 즐긴 게임을 둘러봐요" },
       profile: { title: "보유 게임으로 추천", desc: "Steam 라이브러리를 바탕으로 취향에 맞는 게임을 추천받아요" },
