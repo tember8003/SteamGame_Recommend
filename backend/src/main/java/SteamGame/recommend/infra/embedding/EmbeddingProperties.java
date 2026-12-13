@@ -15,7 +15,8 @@ public class EmbeddingProperties {
     private long requestDelayMs = 1000;
     private int descriptionMaxChars = 1000;
     private int candidatePoolK = 40;
-    private int resultSize = 4;
+    // 추천 화면 공통 결과 개수, 홈 격자가 3/2/1열이라 6개면 빈 칸이 없다
+    private int resultSize = 6;
     // 취향 가중 샘플의 softmax 온도, 작을수록 취향에 가깝고 클수록 균일에 가까움
     private double tasteTau = 0.25;
     // 취향 설명에서 후보를 좋아요 게임의 이웃으로 볼 최근접 개수, 후보가 이 top-N 안에 들 때만 지명한다

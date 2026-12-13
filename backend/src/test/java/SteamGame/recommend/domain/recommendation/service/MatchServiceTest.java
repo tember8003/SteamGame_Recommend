@@ -60,6 +60,25 @@ class MatchServiceTest {
             reviewRepository, tagRepository, feedbackRepository, embeddingRepository, suppressionService,
             gameRepository);
 
+    // 단계별 채우기를 4개 기준의 작은 풀로 검증하므로 기본값(6)과 떼어 둔다
+    @org.junit.jupiter.api.BeforeEach
+    void pinResultSize() {
+        props.setResultSize(4);
+    }
+
+    @Test
+    void fillsDefaultResultSizeOfSix() {
+        props.setResultSize(new EmbeddingProperties().getResultSize());
+        when(resolver.resolve(any())).thenReturn(emptyCriteria());
+        when(gameService.matchQualityPool(any(), anyInt())).thenReturn(pool(10, 800L));
+
+        MatchResultDTO r = service.recommend(new MatchRequestDTO());
+
+        assertThat(r.games()).hasSize(6);
+        assertThat(r.shortfall()).isFalse();
+        verify(gameService, times(1)).matchQualityPool(any(), anyInt());
+    }
+
     @Test
     void usesQualityPathAndFlagsMoodUnavailableWhenEmbeddingNull() {
         when(resolver.resolve(any())).thenReturn(criteriaWithMood("cozy"));

@@ -12,6 +12,7 @@ import SteamGame.recommend.domain.game.repository.GameRepository;
 import SteamGame.recommend.domain.recommendation.MatchConstants;
 import SteamGame.recommend.domain.recommendation.dto.RecommendationCriteria;
 import SteamGame.recommend.domain.tag.service.TagService;
+import SteamGame.recommend.infra.embedding.EmbeddingProperties;
 import SteamGame.recommend.infra.embedding.VectorLiterals;
 import SteamGame.recommend.infra.embedding.VectorSampler;
 import lombok.extern.slf4j.Slf4j;
@@ -31,11 +32,14 @@ public class GameService {
     private final GameRepository gameRepository;
     private final TagService tagService;
     private final ReviewRepository reviewRepository;
+    private final EmbeddingProperties embeddingProperties;
 
-    public GameService(GameRepository gameRepository, TagService tagService, ReviewRepository reviewRepository){
+    public GameService(GameRepository gameRepository, TagService tagService, ReviewRepository reviewRepository,
+                       EmbeddingProperties embeddingProperties){
         this.gameRepository = gameRepository;
         this.tagService = tagService;
         this.reviewRepository = reviewRepository;
+        this.embeddingProperties = embeddingProperties;
     }
 
     @Transactional(readOnly = true)
@@ -57,8 +61,10 @@ public class GameService {
         Set<Long> seen = (excludeAppids != null) ? new HashSet<>(excludeAppids) : new HashSet<>();
 
         int count = 0;
+        // 벡터 경로와 개수가 어긋나지 않게 같은 설정값을 따른다
+        int need = embeddingProperties.getResultSize();
 
-        while (appList.size() < 4 && count < 3) {
+        while (appList.size() < need && count < 3) {
             List<Game> Games = gameRepository.findRandomGameByTags(tagList,
                     tagList.size(),
                     review,
@@ -69,7 +75,7 @@ public class GameService {
             for (Game g : Games) {
                 if (seen.add(g.getAppid())) {
                     appList.add(GameMapper.convertToSteamDTO(g));
-                    if (appList.size() == 4) {
+                    if (appList.size() == need) {
                         break;
                     }
                 }
@@ -105,7 +111,7 @@ public class GameService {
         List<SteamAppDTO> appList = gameRepository.findGamesByTagOverlap(
                         Arrays.asList(tags), review, koreanCheck, freeCheck, exclude)
                 .stream()
-                .limit(4)
+                .limit(embeddingProperties.getResultSize())
                 .map(GameMapper::convertToSteamDTO)
                 .toList();
         if (appList.isEmpty()) {
