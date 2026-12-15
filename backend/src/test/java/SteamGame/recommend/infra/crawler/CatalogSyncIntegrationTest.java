@@ -105,6 +105,8 @@ class CatalogSyncIntegrationTest extends PostgresTestBase {
         registry.add("app.crawler.catalog-page-size", () -> "1000");
         registry.add("app.crawler.catalog-call-delay-ms", () -> "0");
         registry.add("app.crawler.catalog-retry-backoff-ms", () -> "0,0,0");
+        // 테스트 DB 는 다른 테스트가 넣은 행을 공유해 비율이 의미가 없어 상한을 끔
+        registry.add("app.crawler.stale-max-ratio", () -> "1.0");
     }
 
     @Autowired CatalogSyncService service;
@@ -141,7 +143,8 @@ class CatalogSyncIntegrationTest extends PostgresTestBase {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM games WHERE appid IN (880002, 880003)", Integer.class)).isZero();
         assertThat(jdbc.queryForObject(
                 "SELECT note FROM crawl_log WHERE batch_type='steam_catalog' AND finished_at IS NOT NULL", String.class))
-                .isEqualTo("pages=3 stop=end-of-results skipped=0 unknownTags=0 krw=1");
+                .isEqualTo("pages=3 stop=end-of-results skipped=0 unknownTags=0 krw=1 stale="
+                        + jdbc.queryForObject("SELECT count(*) FROM games WHERE catalog_stale", Integer.class));
         assertThat(jdbc.queryForMap("SELECT price_krw, original_price_krw FROM games WHERE appid=880001"))
                 .containsEntry("price_krw", 675000).containsEntry("original_price_krw", 2700000);
     }

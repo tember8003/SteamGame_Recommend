@@ -19,7 +19,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// 벤치마크 툴 같은 비게임 앱이 추천 결과에 섞였음, 후보를 뽑는 쿼리마다 빠지는지 같은 데이터로 확인함
+// 벤치마크 툴 같은 비게임 앱과 카탈로그에서 사라진 게임이 추천 결과에 섞였음, 후보를 뽑는 쿼리마다 빠지는지 같은 데이터로 확인함
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import(TasteCandidateRepository.class)
@@ -28,6 +28,7 @@ class NonGameFilterTest extends PostgresTestBase {
     private static final long GAME = 900L;
     private static final long OTHER_GAME = 901L;
     private static final long TOOL = 902L;
+    private static final long STALE = 903L;
     private static final List<Long> NO_EXCLUDE = List.of(-1L);
     private static final List<String> SENTINEL = List.of("__none__");
 
@@ -61,6 +62,9 @@ class NonGameFilterTest extends PostgresTestBase {
         // 질의 벡터와 가장 가깝게 둬서 필터가 빠지면 최근접 쿼리 맨 앞에 나오게 함
         insert(TOOL, "Benchmark Tool", action, 1.0, 0.01);
         jdbc.update("UPDATE games SET non_game = true WHERE appid = ?", TOOL);
+        // 카탈로그에서 사라져 가격이 멈춘 게임도 같은 자리에서 빠져야 함, 역시 질의 벡터 바로 옆에 둠
+        insert(STALE, "Stale Game", action, 1.0, 0.02);
+        jdbc.update("UPDATE games SET catalog_stale = true WHERE appid = ?", STALE);
     }
 
     private List<Long> ids(List<Game> games) {

@@ -3,8 +3,10 @@ package SteamGame.recommend.infra.crawler;
 import SteamGame.recommend.infra.crawler.dto.StoreItem;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -142,6 +144,33 @@ class CatalogSyncServiceTest {
         verify(upsert).upsertItem(game(2, 800));
     }
 
+    // 저장 실패한 게임도 Steam 이 돌려준 것이라 본 시각을 남겨야 판정에서 숨겨지지 않음
+    @Test
+    void saveFailure_stillMarksSeen() {
+        page(0, qp(2, List.of(game(1, 900), game(2, 800)), 2));
+        page(2, qp(0, List.of(), 2));
+        doThrow(new RuntimeException("db")).when(upsert).upsertItem(game(1, 900));
+
+        service.runSync();
+
+        verify(upsert).markSeen(1L);
+        verify(upsert, never()).markSeen(2L);
+    }
+
+    // 본 시각 기록까지 실패해도 그 게임 하나 때문에 실행 전체를 멈추지 않음
+    @Test
+    void markSeenFailure_isSwallowed() {
+        page(0, qp(2, List.of(game(1, 900), game(2, 800)), 2));
+        page(2, qp(0, List.of(), 2));
+        doThrow(new RuntimeException("db")).when(upsert).upsertItem(game(1, 900));
+        doThrow(new RuntimeException("db")).when(upsert).markSeen(1L);
+
+        CatalogSyncService.SyncResult r = service.runSync();
+
+        assertThat(r.failed()).isEqualTo(1);
+        verify(upsert).markStale(any(), anyInt(), anyDouble());
+    }
+
     @Test
     void apiFailureMidRun_propagates() {
         page(0, qp(2, List.of(game(1, 900))));
@@ -225,7 +254,7 @@ class CatalogSyncServiceTest {
         service.runSync();
 
         verify(jdbc).update(anyString(), any(), eq(2), eq(0),
-                eq("pages=3 stop=end-of-results skipped=1 unknownTags=4 krw=0"), eq(7L));
+                eq("pages=3 stop=end-of-results skipped=1 unknownTags=4 krw=0 stale=0"), eq(7L));
     }
 
     @Test
@@ -258,6 +287,46 @@ class CatalogSyncServiceTest {
 
         assertThatThrownBy(() -> service.runSync()).hasMessageContaining("원화");
         verify(upsert).upsertItem(any());
+        verify(jdbc).update(anyString(), any(), anyInt(), anyInt(), startsWith("FAILED:"), any());
+    }
+
+    // 실행 시작 시각을 기준으로 넘겨야 실행이 길어도 이번에 본 게임이 오래된 것으로 잡히지 않음
+    @Test
+    void successfulRun_marksStaleWithRunStart_andRecordsCountInNote() {
+        when(jdbc.queryForObject(anyString(), eq(Long.class), any(Object[].class))).thenReturn(7L);
+        page(0, qp(1, List.of(game(1, 900)), 1));
+        page(2, qp(0, List.of(), 1));
+        when(upsert.markStale(any(), anyInt(), anyDouble())).thenReturn(42);
+
+        Instant before = Instant.now();
+        service.runSync();
+        Instant after = Instant.now();
+
+        ArgumentCaptor<Instant> started = ArgumentCaptor.forClass(Instant.class);
+        verify(upsert).markStale(started.capture(), eq(3), eq(0.2));
+        assertThat(started.getValue()).isBetween(before, after);
+        verify(jdbc).update(anyString(), any(), anyInt(), anyInt(), endsWith(" stale=42"), any());
+    }
+
+    // 중간에 실패한 실행은 일부만 본 상태라 표시를 바꾸면 멀쩡한 게임이 숨겨짐
+    @Test
+    void failedRun_doesNotMarkStale() {
+        page(0, qp(2, List.of(game(1, 900), game(2, 800)), 100000));
+        page(2, qp(0, List.of(), 100000));
+
+        assertThatThrownBy(() -> service.runSync()).isInstanceOf(IllegalStateException.class);
+        verify(upsert, never()).markStale(any(), anyInt(), anyDouble());
+    }
+
+    // 비율 상한에 걸리면 작업 전체를 실패로 남겨 알림이 가게 함
+    @Test
+    void markStaleFailure_failsRun() {
+        when(jdbc.queryForObject(anyString(), eq(Long.class), any(Object[].class))).thenReturn(7L);
+        page(0, qp(1, List.of(game(1, 900)), 1));
+        page(2, qp(0, List.of(), 1));
+        when(upsert.markStale(any(), anyInt(), anyDouble())).thenThrow(new IllegalStateException("오래된 게임 비율이 상한을 넘음"));
+
+        assertThatThrownBy(() -> service.runSync()).hasMessageContaining("상한");
         verify(jdbc).update(anyString(), any(), anyInt(), anyInt(), startsWith("FAILED:"), any());
     }
 }

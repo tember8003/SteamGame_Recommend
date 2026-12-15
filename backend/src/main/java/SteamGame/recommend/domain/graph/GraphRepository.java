@@ -42,7 +42,7 @@ public class GraphRepository {
                 SELECT g.appid, g.name, g.image_url, g.genres,
                        (1 - (g.embedding <=> CAST(? AS vector))) AS similarity
                 FROM games g
-                WHERE g.embedding IS NOT NULL AND g.appid <> ? AND NOT g.non_game
+                WHERE g.embedding IS NOT NULL AND g.appid <> ? AND NOT g.non_game AND NOT g.catalog_stale
                 ORDER BY g.embedding <=> CAST(? AS vector)
                 LIMIT ?""",
                 (rs, i) -> new GraphNeighbor(rs.getLong("appid"), rs.getString("name"),

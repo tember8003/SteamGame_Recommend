@@ -310,4 +310,99 @@ public class CatalogUpsertRepositoryTest extends PostgresTestBase {
                 .containsEntry("price_krw", null).containsEntry("original_price_krw", null)
                 .containsEntry("discount_end_at_krw", null);
     }
+
+    static StoreItem itemFor(long appid) {
+        return new StoreItem(appid, "G" + appid, "desc", null, true, true, "Action",
+                null, LocalDate.of(2020, 1, 1), "Dev", "Pub",
+                100, new BigDecimal("90.00"), "Very Positive", List.of());
+    }
+
+    Boolean stale(long appid) {
+        return jdbc.queryForObject("SELECT catalog_stale FROM games WHERE appid = ?", Boolean.class, appid);
+    }
+
+    // 다른 테스트가 커밋한 행이 공유 DB 에 남을 수 있어 돌려준 수는 표 전체의 stale 수와 견줌
+    int staleTotal() {
+        return jdbc.queryForObject("SELECT count(*) FROM games WHERE catalog_stale", Integer.class);
+    }
+
+    @Test
+    void upsertItem_setsCatalogSeenAt() {
+        repo.upsertItem(itemFor(570));
+        assertThat(jdbc.queryForObject("SELECT catalog_seen_at FROM games WHERE appid = 570", java.sql.Timestamp.class))
+                .isNotNull();
+    }
+
+    // 한 번도 안 보였거나 유예 기간보다 오래 안 보인 게임만 표시함, 최근 본 게임은 그대로 후보로 남김
+    @Test
+    void markStale_marksNeverSeenAndOld_keepsRecent() {
+        repo.upsertItem(itemFor(570));
+        repo.upsertItem(itemFor(571));
+        repo.upsertItem(itemFor(572));
+        jdbc.update("UPDATE games SET catalog_seen_at = NULL WHERE appid = 571");
+        jdbc.update("UPDATE games SET catalog_seen_at = now() - interval '5 days' WHERE appid = 572");
+
+        int marked = repo.markStale(Instant.now(), 3, 1.0);
+
+        assertThat(stale(570)).isFalse();
+        assertThat(stale(571)).isTrue();
+        assertThat(stale(572)).isTrue();
+        assertThat(marked).isEqualTo(staleTotal());
+    }
+
+    // Steam 이 하루 빠뜨렸다가 다시 준 게임은 다음 성공 실행에서 후보로 돌아와야 함
+    @Test
+    void markStale_seenAgain_clearsFlag() {
+        repo.upsertItem(itemFor(570));
+        jdbc.update("UPDATE games SET catalog_stale = true WHERE appid = 570");
+
+        repo.upsertItem(itemFor(570));
+        repo.markStale(Instant.now(), 3, 1.0);
+
+        assertThat(stale(570)).isFalse();
+    }
+
+    // 응답 이상으로 대량 누락되면 새로 숨기지는 않고 실패로 남김, 다시 보인 게임의 복귀는 막지 않음
+    @Test
+    void markStale_overRatio_throwsWithoutNewFlags_butClearsSeenGames() {
+        repo.upsertItem(itemFor(571));
+        repo.upsertItem(itemFor(572));
+        jdbc.update("UPDATE games SET catalog_stale = false, catalog_seen_at = NULL");
+        repo.upsertItem(itemFor(570));
+        jdbc.update("UPDATE games SET catalog_stale = true WHERE appid = 570");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> repo.markStale(Instant.now(), 3, 0.5))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(stale(570)).isFalse();
+        assertThat(stale(571)).isFalse();
+        assertThat(stale(572)).isFalse();
+    }
+
+    // 이미 숨긴 행은 지우지 않아 계속 쌓이므로, 상한은 이번에 새로 숨길 행만 셈
+    @Test
+    void markStale_ratioCountsOnlyNewFlags() {
+        repo.upsertItem(itemFor(571));
+        jdbc.update("UPDATE games SET catalog_stale = true, catalog_seen_at = NULL");
+        repo.upsertItem(itemFor(570));
+        jdbc.update("UPDATE games SET catalog_stale = false WHERE appid = 570");
+
+        int marked = repo.markStale(Instant.now(), 3, 0.2);
+
+        assertThat(stale(570)).isFalse();
+        assertThat(stale(571)).isTrue();
+        assertThat(marked).isEqualTo(staleTotal());
+    }
+
+    // 저장이 실패해도 Steam 이 돌려준 게임이므로 본 시각만은 남겨 숨겨지지 않게 함
+    @Test
+    void markSeen_stampsCatalogSeenAt() {
+        repo.upsertItem(itemFor(570));
+        jdbc.update("UPDATE games SET catalog_seen_at = NULL WHERE appid = 570");
+
+        repo.markSeen(570L);
+
+        assertThat(jdbc.queryForObject("SELECT catalog_seen_at FROM games WHERE appid = 570", java.sql.Timestamp.class))
+                .isNotNull();
+    }
 }

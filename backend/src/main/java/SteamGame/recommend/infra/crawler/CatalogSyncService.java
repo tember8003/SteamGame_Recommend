@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -44,10 +45,11 @@ public class CatalogSyncService {
     }
 
     public SyncResult runSync() {
+        Instant runStartedAt = Instant.now();
         Long logId = startCrawlLog();
         int pages = 0, saved = 0, failed = 0, skipped = 0, unknownTags = 0;
         StopReason reason = null;
-        int krw;
+        int krw, stale;
         try {
             Map<Integer, String> tagNames = parser.parseTagList(client.fetchTagList());
             // 이름표 없이 저장하면 게임마다 태그가 통째로 비어 버리므로 시작 전에 멈춤
@@ -92,6 +94,12 @@ public class CatalogSyncService {
                         failed++;
                         lastError = e;
                         log.warn("catalog upsert failed for appid {}, skipping", item.appid(), e);
+                        // Steam 이 돌려준 게임이라 저장 실패와 상관없이 본 시각은 남겨 숨김 판정에서 빠지게 함
+                        try {
+                            upsert.markSeen(item.appid());
+                        } catch (Exception seenError) {
+                            log.warn("catalog markSeen failed for appid {}", item.appid(), seenError);
+                        }
                     }
                 }
                 // 한 페이지가 통째로 저장 실패면 DB나 스키마 문제라 계속 돌지 않음
@@ -112,6 +120,8 @@ public class CatalogSyncService {
             }
             // 달러 가격을 다 쓴 뒤 원화 가격을 덮음, 실패하면 작업 전체를 실패로 남겨 알림이 가게 함
             krw = krwPrices.run();
+            // 결과 끝까지 성공한 실행에서만 판정함, 중간에 멈춘 실행은 일부만 봐서 멀쩡한 게임까지 숨기게 됨
+            stale = upsert.markStale(runStartedAt, props.getStaleGraceDays(), props.getStaleMaxRatio());
         } catch (RuntimeException ex) {
             log.error("steam catalog sync failed", ex);
             finishCrawlLog(logId, saved, failed + 1, "FAILED: " + ex.getMessage());
@@ -119,7 +129,7 @@ public class CatalogSyncService {
         }
 
         finishCrawlLog(logId, saved, failed, "pages=" + pages + " stop=" + reason.label()
-                + " skipped=" + skipped + " unknownTags=" + unknownTags + " krw=" + krw);
+                + " skipped=" + skipped + " unknownTags=" + unknownTags + " krw=" + krw + " stale=" + stale);
         return new SyncResult(pages, saved, failed, reason);
     }
 
