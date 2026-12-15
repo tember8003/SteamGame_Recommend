@@ -10,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.LinkedHashMap;
@@ -37,9 +39,10 @@ public class CatalogUpsertRepository {
     private static final String UPSERT_GAME = """
         INSERT INTO games (appid, name, description, image_url, is_free, korean_support, genres, price,
                            release_date, developer, publisher, review_count,
-                           original_price, discount_end_at, deck_compat, machine_compat)
-        VALUES (?, ?, ?, ?, ?, COALESCE(?::boolean, FALSE), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           original_price, discount_end_at, deck_compat, machine_compat, catalog_seen_at)
+        VALUES (?, ?, ?, ?, ?, COALESCE(?::boolean, FALSE), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now())
         ON CONFLICT (appid) DO UPDATE SET
+            catalog_seen_at = now(),
             content_updated_at = CASE
                 WHEN games.name IS DISTINCT FROM EXCLUDED.name
                   OR games.description IS DISTINCT FROM COALESCE(EXCLUDED.description, games.description)
@@ -124,6 +127,26 @@ public class CatalogUpsertRepository {
             }
         }
         return updated;
+    }
+
+    // 한 번도 안 보였거나 유예 기간 넘게 안 보인 게임, 기준 시각은 이번 실행 시작 기준이라 실행이 길어도 이번에 본 게임은 빠지지 않음
+    private static final String STALE_CONDITION = "(catalog_seen_at IS NULL OR catalog_seen_at < ?)";
+
+    // 성공한 수집 끝에서만 부름, 다시 보인 게임은 false 로 돌려 후보로 복귀시킴
+    // 표시될 비율이 상한을 넘으면 Steam 응답 이상으로 보고 아무것도 바꾸지 않고 예외로 실행을 실패시킴(알림이 감)
+    @Transactional
+    public int markStale(Instant runStartedAt, int graceDays, double maxRatio) {
+        Timestamp cutoff = Timestamp.from(runStartedAt.minus(Duration.ofDays(graceDays)));
+        Map<String, Object> counts = jdbc.queryForMap(
+                "SELECT count(*) FILTER (WHERE " + STALE_CONDITION + ") AS target, count(*) AS total FROM games", cutoff);
+        long target = ((Number) counts.get("target")).longValue();
+        long total = ((Number) counts.get("total")).longValue();
+        if (total > 0 && (double) target / total > maxRatio) {
+            throw new IllegalStateException("오래된 게임 비율이 상한을 넘음: " + target + "/" + total + " > " + maxRatio);
+        }
+        jdbc.update("UPDATE games SET catalog_stale = " + STALE_CONDITION
+                + " WHERE catalog_stale IS DISTINCT FROM " + STALE_CONDITION, cutoff, cutoff);
+        return jdbc.queryForObject("SELECT count(*) FROM games WHERE catalog_stale", Integer.class);
     }
 
     @Transactional

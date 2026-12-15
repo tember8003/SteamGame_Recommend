@@ -40,4 +40,13 @@ public class CrawlerProperties {
     public void setCatalogCallDelayMs(long catalogCallDelayMs) { this.catalogCallDelayMs = catalogCallDelayMs; }
     public List<Long> getCatalogRetryBackoffMs() { return catalogRetryBackoffMs; }
     public void setCatalogRetryBackoffMs(List<Long> catalogRetryBackoffMs) { this.catalogRetryBackoffMs = catalogRetryBackoffMs; }
+
+    // Steam 응답이 하루 이틀 흔들려 빠진 게임을 바로 숨기지 않으려는 유예, 상한은 응답 이상으로 대량 누락될 때 표시를 막는 안전장치
+    private int staleGraceDays = 3;
+    private double staleMaxRatio = 0.2;
+
+    public int getStaleGraceDays() { return staleGraceDays; }
+    public void setStaleGraceDays(int staleGraceDays) { this.staleGraceDays = staleGraceDays; }
+    public double getStaleMaxRatio() { return staleMaxRatio; }
+    public void setStaleMaxRatio(double staleMaxRatio) { this.staleMaxRatio = staleMaxRatio; }
 }

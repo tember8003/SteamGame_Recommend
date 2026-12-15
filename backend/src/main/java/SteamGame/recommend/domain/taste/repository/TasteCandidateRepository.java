@@ -24,7 +24,7 @@ public class TasteCandidateRepository {
             JOIN tags t ON t.id = gt.tag_id
             JOIN unnest(CAST(:tags AS text[]), CAST(:weights AS float8[])) AS w(tag, weight) ON w.tag = t.name
             WHERE r.total_reviews >= :review
-              AND NOT g.non_game
+              AND NOT g.non_game AND NOT g.catalog_stale
               AND (CAST(:korean AS boolean) IS NULL OR g.korean_support = CAST(:korean AS boolean))
               AND (CAST(:free AS boolean) IS NULL OR g.is_free = CAST(:free AS boolean))
               AND g.appid <> ALL (CAST(:excluded AS bigint[]))
