@@ -94,6 +94,12 @@ public class CatalogSyncService {
                         failed++;
                         lastError = e;
                         log.warn("catalog upsert failed for appid {}, skipping", item.appid(), e);
+                        // Steam 이 돌려준 게임이라 저장 실패와 상관없이 본 시각은 남겨 숨김 판정에서 빠지게 함
+                        try {
+                            upsert.markSeen(item.appid());
+                        } catch (Exception seenError) {
+                            log.warn("catalog markSeen failed for appid {}", item.appid(), seenError);
+                        }
                     }
                 }
                 // 한 페이지가 통째로 저장 실패면 DB나 스키마 문제라 계속 돌지 않음

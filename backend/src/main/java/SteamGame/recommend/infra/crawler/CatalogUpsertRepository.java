@@ -132,20 +132,27 @@ public class CatalogUpsertRepository {
     // 한 번도 안 보였거나 유예 기간 넘게 안 보인 게임, 기준 시각은 이번 실행 시작 기준이라 실행이 길어도 이번에 본 게임은 빠지지 않음
     private static final String STALE_CONDITION = "(catalog_seen_at IS NULL OR catalog_seen_at < ?)";
 
-    // 성공한 수집 끝에서만 부름, 다시 보인 게임은 false 로 돌려 후보로 복귀시킴
-    // 표시될 비율이 상한을 넘으면 Steam 응답 이상으로 보고 아무것도 바꾸지 않고 예외로 실행을 실패시킴(알림이 감)
-    @Transactional
+    // 저장이 실패한 게임도 Steam 이 돌려준 것이라 본 시각만 따로 남김, 안 그러면 일시적 저장 실패로 추천에서 숨겨짐
+    public void markSeen(long appid) {
+        jdbc.update("UPDATE games SET catalog_seen_at = now() WHERE appid = ?", appid);
+    }
+
+    // 성공한 수집 끝에서만 부름, 다시 보인 게임은 상한과 상관없이 먼저 후보로 복귀시킴
+    // 상한은 이번에 새로 숨길 행만 셈, 숨긴 행은 지우지 않고 쌓이므로 누적 수로 재면 언젠가 정상 수집도 매일 실패함
+    // 새로 숨길 비율이 상한을 넘으면 Steam 응답 이상으로 보고 숨기지 않고 예외로 실행을 실패시킴(알림이 감), 앞의 복귀는 롤백하지 않음
+    @Transactional(noRollbackFor = IllegalStateException.class)
     public int markStale(Instant runStartedAt, int graceDays, double maxRatio) {
         Timestamp cutoff = Timestamp.from(runStartedAt.minus(Duration.ofDays(graceDays)));
-        Map<String, Object> counts = jdbc.queryForMap(
-                "SELECT count(*) FILTER (WHERE " + STALE_CONDITION + ") AS target, count(*) AS total FROM games", cutoff);
-        long target = ((Number) counts.get("target")).longValue();
+        jdbc.update("UPDATE games SET catalog_stale = false WHERE catalog_stale AND NOT " + STALE_CONDITION, cutoff);
+
+        Map<String, Object> counts = jdbc.queryForMap("SELECT count(*) FILTER (WHERE NOT catalog_stale AND "
+                + STALE_CONDITION + ") AS newly, count(*) AS total FROM games", cutoff);
+        long newly = ((Number) counts.get("newly")).longValue();
         long total = ((Number) counts.get("total")).longValue();
-        if (total > 0 && (double) target / total > maxRatio) {
-            throw new IllegalStateException("오래된 게임 비율이 상한을 넘음: " + target + "/" + total + " > " + maxRatio);
+        if (total > 0 && (double) newly / total > maxRatio) {
+            throw new IllegalStateException("새로 숨길 게임 비율이 상한을 넘음: " + newly + "/" + total + " > " + maxRatio);
         }
-        jdbc.update("UPDATE games SET catalog_stale = " + STALE_CONDITION
-                + " WHERE catalog_stale IS DISTINCT FROM " + STALE_CONDITION, cutoff, cutoff);
+        jdbc.update("UPDATE games SET catalog_stale = true WHERE NOT catalog_stale AND " + STALE_CONDITION, cutoff);
         return jdbc.queryForObject("SELECT count(*) FROM games WHERE catalog_stale", Integer.class);
     }
 

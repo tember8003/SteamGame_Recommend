@@ -362,16 +362,47 @@ public class CatalogUpsertRepositoryTest extends PostgresTestBase {
         assertThat(stale(570)).isFalse();
     }
 
-    // 응답 이상으로 대량 누락되면 추천이 비지 않게 아무것도 바꾸지 않고 실패로 남김
+    // 응답 이상으로 대량 누락되면 새로 숨기지는 않고 실패로 남김, 다시 보인 게임의 복귀는 막지 않음
     @Test
-    void markStale_overRatio_throwsAndChangesNothing() {
-        repo.upsertItem(itemFor(570));
+    void markStale_overRatio_throwsWithoutNewFlags_butClearsSeenGames() {
         repo.upsertItem(itemFor(571));
+        repo.upsertItem(itemFor(572));
         jdbc.update("UPDATE games SET catalog_stale = false, catalog_seen_at = NULL");
+        repo.upsertItem(itemFor(570));
+        jdbc.update("UPDATE games SET catalog_stale = true WHERE appid = 570");
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> repo.markStale(Instant.now(), 3, 0.5))
                 .isInstanceOf(IllegalStateException.class);
 
-        assertThat(staleTotal()).isZero();
+        assertThat(stale(570)).isFalse();
+        assertThat(stale(571)).isFalse();
+        assertThat(stale(572)).isFalse();
+    }
+
+    // 이미 숨긴 행은 지우지 않아 계속 쌓이므로, 상한은 이번에 새로 숨길 행만 셈
+    @Test
+    void markStale_ratioCountsOnlyNewFlags() {
+        repo.upsertItem(itemFor(571));
+        jdbc.update("UPDATE games SET catalog_stale = true, catalog_seen_at = NULL");
+        repo.upsertItem(itemFor(570));
+        jdbc.update("UPDATE games SET catalog_stale = false WHERE appid = 570");
+
+        int marked = repo.markStale(Instant.now(), 3, 0.2);
+
+        assertThat(stale(570)).isFalse();
+        assertThat(stale(571)).isTrue();
+        assertThat(marked).isEqualTo(staleTotal());
+    }
+
+    // 저장이 실패해도 Steam 이 돌려준 게임이므로 본 시각만은 남겨 숨겨지지 않게 함
+    @Test
+    void markSeen_stampsCatalogSeenAt() {
+        repo.upsertItem(itemFor(570));
+        jdbc.update("UPDATE games SET catalog_seen_at = NULL WHERE appid = 570");
+
+        repo.markSeen(570L);
+
+        assertThat(jdbc.queryForObject("SELECT catalog_seen_at FROM games WHERE appid = 570", java.sql.Timestamp.class))
+                .isNotNull();
     }
 }

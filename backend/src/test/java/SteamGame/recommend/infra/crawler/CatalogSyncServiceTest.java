@@ -144,6 +144,33 @@ class CatalogSyncServiceTest {
         verify(upsert).upsertItem(game(2, 800));
     }
 
+    // 저장 실패한 게임도 Steam 이 돌려준 것이라 본 시각을 남겨야 판정에서 숨겨지지 않음
+    @Test
+    void saveFailure_stillMarksSeen() {
+        page(0, qp(2, List.of(game(1, 900), game(2, 800)), 2));
+        page(2, qp(0, List.of(), 2));
+        doThrow(new RuntimeException("db")).when(upsert).upsertItem(game(1, 900));
+
+        service.runSync();
+
+        verify(upsert).markSeen(1L);
+        verify(upsert, never()).markSeen(2L);
+    }
+
+    // 본 시각 기록까지 실패해도 그 게임 하나 때문에 실행 전체를 멈추지 않음
+    @Test
+    void markSeenFailure_isSwallowed() {
+        page(0, qp(2, List.of(game(1, 900), game(2, 800)), 2));
+        page(2, qp(0, List.of(), 2));
+        doThrow(new RuntimeException("db")).when(upsert).upsertItem(game(1, 900));
+        doThrow(new RuntimeException("db")).when(upsert).markSeen(1L);
+
+        CatalogSyncService.SyncResult r = service.runSync();
+
+        assertThat(r.failed()).isEqualTo(1);
+        verify(upsert).markStale(any(), anyInt(), anyDouble());
+    }
+
     @Test
     void apiFailureMidRun_propagates() {
         page(0, qp(2, List.of(game(1, 900))));
