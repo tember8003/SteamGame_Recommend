@@ -14,6 +14,15 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe("RandomRecommendPage 태그 검색", () => {
+  it("2.5 로 검색하면 2.5D 태그를 고를 수 있다", () => {
+    render(<RandomRecommendPage />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "2.5" } });
+
+    expect(screen.getByRole("checkbox", { name: "2.5D" })).toBeInTheDocument();
+  });
+});
+
 describe("RandomRecommendPage 결과 없음 처리", () => {
   it("404 는 오류가 아니라 맞는 게임 없음 안내로 보여준다", async () => {
     vi.mocked(recommendRandom).mockRejectedValue(new Error("POST /api/recommend/random failed: 404"));

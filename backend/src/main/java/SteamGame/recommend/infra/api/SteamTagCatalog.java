@@ -20,9 +20,14 @@ public final class SteamTagCatalog {
             "Pixel Graphics", "Turn-Based", "Card Game", "Sandbox", "Building", "Crafting", "Mystery", "Comedy", "Dark",
             "Gore", "Violent", "Cute", "Psychological Horror", "Detective", "Zombies", "Online Co-Op", "Hack and Slash",
             "Fighting", "Beat 'em up", "Bullet Hell", "Side Scroller", "Roguelite", "Action RPG",
-            "Action-Adventure", "MMO", "JRPG", "Dungeon Crawler", "Match 3", "Sports", "Racing", "First-Person",
-            "Third-Person Shooter", "Rhythm", "Music", "Management", "Clicker", "Tactical", "Stealth", "Exploration"
+            "Action-Adventure", "Massively Multiplayer", "JRPG", "Dungeon Crawler", "Match 3", "Sports", "Racing",
+            "First-Person", "Third-Person Shooter", "Rhythm", "Music", "Management", "Clicker", "Tactical", "Stealth",
+            "Exploration", "2.5D", "Isometric", "Top-Down", "Hand-drawn"
     );
+
+    // 그래픽과 시점을 뜻하는 한국어 표현, 태그 추출과 조건 추출 프롬프트가 같은 대응표를 쓴다
+    public static final String KOREAN_VISUAL_MAPPING =
+            "2.5D=2.5D, 쿼터뷰=Isometric, 탑다운=Top-Down, 손그림=Hand-drawn, MMO=Massively Multiplayer";
 
     // 태그 추출과 조건 추출 프롬프트가 같은 목록 문자열을 쓰게 미리 만들어 둠
     public static final String TAGS_JSON = TAGS.stream()
