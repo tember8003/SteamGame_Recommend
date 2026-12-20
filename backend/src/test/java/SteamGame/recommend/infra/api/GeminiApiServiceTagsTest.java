@@ -130,6 +130,27 @@ class GeminiApiServiceTagsTest {
     }
 
     @Test
+    void keepsVisualStyleTags() {
+        when(provider.complete(any())).thenReturn(Optional.of("{\"tags\":[\"2.5D\",\"Isometric\"]}"));
+
+        assertThat(service.getGeminiTags("2.5D 쿼터뷰 게임")).containsExactly("2.5D", "Isometric");
+    }
+
+    @Test
+    void promptMapsKoreanVisualWords() {
+        when(provider.complete(any())).thenReturn(Optional.empty());
+
+        service.getGeminiTags("2.5D 게임");
+
+        ArgumentCaptor<ChatRequest> captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(provider).complete(captor.capture());
+        assertThat(captor.getValue().user()).contains(KOREAN_VISUAL_MAPPING);
+    }
+
+    static final String KOREAN_VISUAL_MAPPING =
+            "2.5D=2.5D, 쿼터뷰=Isometric, 탑다운=Top-Down, 손그림=Hand-drawn, MMO=Massively Multiplayer";
+
+    @Test
     void promptAsksUpToTenWithoutPadding() {
         when(provider.complete(any())).thenReturn(Optional.empty());
 

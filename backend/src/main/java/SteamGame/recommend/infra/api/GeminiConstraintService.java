@@ -105,7 +105,7 @@ public class GeminiConstraintService {
         Tag list:
         %s
 
-        For excludeTags, when the sentence is in Korean, map Korean genre words to the closest English tag above (e.g. 공포=Horror, 호러=Horror, 협동=Co-op, 좀비=Zombies, 잔인=Gore, 로그라이크=Roguelike).
+        For excludeTags, when the sentence is in Korean, map Korean genre words to the closest English tag above (e.g. 공포=Horror, 호러=Horror, 협동=Co-op, 좀비=Zombies, 잔인=Gore, 로그라이크=Roguelike, %s).
 
         Example:
         Input sentence: 친구 3명이랑 20달러 이하 협동, 호러 빼줘
@@ -113,7 +113,7 @@ public class GeminiConstraintService {
 
         Input sentence: %s
         Output:
-        """.formatted(TAG_LIST_TEXT, input);
+        """.formatted(TAG_LIST_TEXT, SteamTagCatalog.KOREAN_VISUAL_MAPPING, input);
     }
 
     private ParsedConstraints toParsedConstraints(JsonNode node) {

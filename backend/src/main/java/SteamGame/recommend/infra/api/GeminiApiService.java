@@ -103,7 +103,7 @@ public class GeminiApiService {
 
     private String buildPrompt(String input) {
         return """
-        Analyze the following sentence and extract up to 10 related tags from the tag list below. Include only as many tags as the sentence clearly supports; do not add tags just to reach 10. Output a single JSON object of the form {"tags": ["Tag1", "Tag2"]}, output nothing else (no markdown fence). When the sentence is in Korean, map Korean genre words to the closest English tag (e.g. 공포=Horror, 호러=Horror, 협동=Co-op, 좀비=Zombies, 로그라이크=Roguelike, 액션=Action, 생존=Survival).
+        Analyze the following sentence and extract up to 10 related tags from the tag list below. Include only as many tags as the sentence clearly supports; do not add tags just to reach 10. Output a single JSON object of the form {"tags": ["Tag1", "Tag2"]}, output nothing else (no markdown fence). When the sentence is in Korean, map Korean genre words to the closest English tag (e.g. 공포=Horror, 호러=Horror, 협동=Co-op, 좀비=Zombies, 로그라이크=Roguelike, 액션=Action, 생존=Survival, %s).
 
         Tag list:
         %s
@@ -136,6 +136,6 @@ public class GeminiApiService {
 
         Input sentence: %s
         Output:
-        """.formatted(SteamTagCatalog.TAGS_JSON, input);
+        """.formatted(SteamTagCatalog.KOREAN_VISUAL_MAPPING, SteamTagCatalog.TAGS_JSON, input);
     }
 }

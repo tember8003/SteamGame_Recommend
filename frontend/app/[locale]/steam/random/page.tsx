@@ -7,21 +7,10 @@ import RecommendResults, { type ReviewDisplayOptions } from "@/components/Recomm
 import { useT } from "@/lib/i18n/useT";
 import { recommendRandom } from "@/lib/api";
 import { mergeShownAppids, toExcludeAppids } from "@/lib/reroll";
+import { RANDOM_TAGS } from "@/lib/randomTags";
 import type { RecommendationResult } from "@/lib/types";
 import styles from "./page.module.css";
 
-// random.html 의 태그 목록을 그대로 옮김
-const TAGS_LIST = [
-  "2D", "3D", "RPG", "Action", "Adventure", "Casual", "Indie", "Strategy", "Simulation",
-  "Multiplayer", "Singleplayer", "Co-op", "Early Access", "Open World", "Rich Story",
-  "Puzzle", "Platformer", "Shooter", "FPS", "Third Person", "VR", "Fantasy", "Sci-fi", "Horror", "Survival",
-  "Anime", "Visual Novel", "Pixel Graphics", "Turn-Based", "Card Game", "Sandbox",
-  "Building", "Crafting", "Mystery", "Comedy", "Dark", "Gore", "Violent", "Cute",
-  "Psychological Horror", "Detective", "Zombie", "Online Co-Op", "Hack and Slash", "Fighting", "Beat 'em up",
-  "Bullet Hell", "Side Scroller", "Roguelike", "Roguelite", "Action RPG", "Action-Adventure",
-  "MMO", "JRPG", "Dungeon Crawler", "Match 3", "Sports", "Racing", "First-Person", "Third-Person Shooter",
-  "Rhythm", "Music", "Management", "Clicker", "Tactical", "Stealth", "Exploration",
-];
 
 // random.html 의 리뷰 섹션 구성(제목 없음, 추천율 막대 없음, 원문 있음)
 const REVIEW_OPTIONS: ReviewDisplayOptions = {
@@ -59,8 +48,8 @@ export default function RandomRecommendPage() {
 
   const filteredTags = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
-    if (!term) return TAGS_LIST;
-    return TAGS_LIST.filter((tag) => tag.toLowerCase().includes(term));
+    if (!term) return RANDOM_TAGS;
+    return RANDOM_TAGS.filter((tag) => tag.toLowerCase().includes(term));
   }, [searchTerm]);
 
   function toggleTag(list: string[], setList: (v: string[]) => void, tag: string) {

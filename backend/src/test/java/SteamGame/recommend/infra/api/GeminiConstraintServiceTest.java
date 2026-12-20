@@ -161,6 +161,17 @@ class GeminiConstraintServiceTest {
     }
 
     @Test
+    void promptMapsKoreanVisualWords() {
+        when(provider.complete(any())).thenReturn(Optional.empty());
+
+        service.parseConstraints("2.5D 는 빼줘");
+
+        ArgumentCaptor<ChatRequest> captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(provider).complete(captor.capture());
+        assertThat(captor.getValue().user()).contains(GeminiApiServiceTagsTest.KOREAN_VISUAL_MAPPING);
+    }
+
+    @Test
     void excludeTagsFiltersOutValuesNotInTagList() {
         when(provider.complete(any())).thenReturn(Optional.of(
                 "{\"players\":null,\"budgetUsd\":null,\"needsCoop\":null,\"moodText\":null,\"excludeTags\":[\"Horror\",\"NotARealTag\"]}"
