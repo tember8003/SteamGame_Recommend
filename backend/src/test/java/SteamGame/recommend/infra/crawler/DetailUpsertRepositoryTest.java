@@ -92,9 +92,9 @@ class DetailUpsertRepositoryTest extends PostgresTestBase {
         // compete in the "never crawled" bucket and skew the LIMIT-2 result below.
         jdbc.update("UPDATE games SET last_crawled_at = now() WHERE appid = ?", appid);
         long a = 700001L, b = 700002L, c = 700003L;
-        jdbc.update("INSERT INTO games (appid, name, last_crawled_at, review_count) VALUES (?,?,?,?)", a, "A", null, 10L);
-        jdbc.update("INSERT INTO games (appid, name, last_crawled_at) VALUES (?,?, now() - interval '10 days')", b, "B");
-        jdbc.update("INSERT INTO games (appid, name, last_crawled_at) VALUES (?,?, now() - interval '1 day')", c, "C");
+        jdbc.update("INSERT INTO games (appid, name, last_crawled_at, review_count) VALUES (?,?,?,?)", a, "A", null, 60L);
+        jdbc.update("INSERT INTO games (appid, name, last_crawled_at, review_count) VALUES (?,?, now() - interval '10 days', 60)", b, "B");
+        jdbc.update("INSERT INTO games (appid, name, last_crawled_at, review_count) VALUES (?,?, now() - interval '1 day', 60)", c, "C");
         try {
             List<Long> next = repo.selectNextToCrawl(2);
             assertThat(next).containsExactly(a, b);   // null first, then oldest
@@ -115,6 +115,21 @@ class DetailUpsertRepositoryTest extends PostgresTestBase {
             assertThat(next).containsExactly(hi, lo);   // 리뷰 수로 줄 세움
         } finally {
             jdbc.update("DELETE FROM games WHERE appid IN (?,?)", hi, lo);
+        }
+    }
+
+    // 리뷰 50개 미만 게임은 리뷰 본문을 화면에 쓰지 않음, 수가 많아 수집 대상에 넣으면 기존 게임의 갱신 주기가 밀림
+    @Test
+    void selectNextToCrawl_skipsBelowFloor() {
+        long small = 700020L, edge = 700021L, main = 700022L;
+        jdbc.update("INSERT INTO games (appid, name, review_count) VALUES (?,?,?)", small, "Small", 10);
+        jdbc.update("INSERT INTO games (appid, name, review_count) VALUES (?,?,?)", edge, "Edge", 49);
+        jdbc.update("INSERT INTO games (appid, name, review_count) VALUES (?,?,?)", main, "Main", 50);
+        try {
+            List<Long> next = repo.selectNextToCrawl(100000);
+            assertThat(next).contains(main).doesNotContain(small, edge);
+        } finally {
+            jdbc.update("DELETE FROM games WHERE appid IN (?,?,?)", small, edge, main);
         }
     }
 

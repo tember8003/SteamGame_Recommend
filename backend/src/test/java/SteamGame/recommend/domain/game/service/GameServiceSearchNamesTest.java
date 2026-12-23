@@ -16,6 +16,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 
 @ExtendWith(MockitoExtension.class)
@@ -37,7 +38,7 @@ class GameServiceSearchNamesTest {
     void searchNames_preservesLatin1LetterAndQuestionMark() {
         // 구 GameService.cleanGameName 은 .replace("Â","") 로 Â 를 지웠음, 물음표는 손대지 않았음
         // 유물 제거로 이제 추천 경로(GameMapper)와 동일하게 원문을 보존함
-        given(gameRepository.findByNameStartingWithIgnoreCase(anyString(), any()))
+        given(gameRepository.findByNameStartingWithIgnoreCaseAndReviewCountGreaterThanEqual(anyString(), eq(50), any()))
                 .willReturn(List.of(named("Âbenteuer?!")));
 
         List<GameSearchResponseDTO> result = gameService.searchNames("A");
@@ -48,7 +49,7 @@ class GameServiceSearchNamesTest {
 
     @Test
     void searchNames_trimsSurroundingWhitespace() {
-        given(gameRepository.findByNameStartingWithIgnoreCase(anyString(), any()))
+        given(gameRepository.findByNameStartingWithIgnoreCaseAndReviewCountGreaterThanEqual(anyString(), eq(50), any()))
                 .willReturn(List.of(named("  Hollow Knight  ")));
 
         List<GameSearchResponseDTO> result = gameService.searchNames("H");

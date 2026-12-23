@@ -36,7 +36,7 @@ class GraphRepositoryTest extends PostgresTestBase {
     }
 
     private void game(long appid, String name, float[] emb) {
-        jdbc.update("INSERT INTO games (appid, name, image_url, genres) VALUES (?, ?, ?, ?)",
+        jdbc.update("INSERT INTO games (appid, name, image_url, genres, review_count) VALUES (?, ?, ?, ?, 100)",
                 appid, name, "img" + appid, "Action");
         if (emb != null) embRepo.updateEmbedding(appid, emb);
     }

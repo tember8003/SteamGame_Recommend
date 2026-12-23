@@ -70,7 +70,7 @@ class TagRarityCacheFallbackTest {
     @BeforeEach
     void setUp() {
         // 게임이 0개라 갱신은 성공해도 맵이 빈 상태로 남는다
-        when(jdbc.queryForObject("SELECT count(*) FROM games", Long.class)).thenReturn(0L);
+        when(jdbc.queryForObject(TagRarityCache.COUNT_GAMES_SQL, Long.class)).thenReturn(0L);
         cache = new TagRarityCache(jdbc, loader, clock);
         appender.start();
         logger.addAppender(appender);
@@ -86,7 +86,7 @@ class TagRarityCacheFallbackTest {
         double r = cache.rarity("Strategy");
 
         assertThat(r).isEqualTo(1.0);
-        verify(jdbc, times(1)).queryForObject(eq("SELECT count(*) FROM games"), eq(Long.class));
+        verify(jdbc, times(1)).queryForObject(eq(TagRarityCache.COUNT_GAMES_SQL), eq(Long.class));
     }
 
     @Test
@@ -94,12 +94,12 @@ class TagRarityCacheFallbackTest {
         cache.rarity("Strategy");
         cache.rarity("Strategy");
         cache.rarity("Management");
-        verify(jdbc, times(1)).queryForObject(eq("SELECT count(*) FROM games"), eq(Long.class));
+        verify(jdbc, times(1)).queryForObject(eq(TagRarityCache.COUNT_GAMES_SQL), eq(Long.class));
 
         clock.advance(Duration.ofSeconds(61));
         cache.rarity("Strategy");
 
-        verify(jdbc, times(2)).queryForObject(eq("SELECT count(*) FROM games"), eq(Long.class));
+        verify(jdbc, times(2)).queryForObject(eq(TagRarityCache.COUNT_GAMES_SQL), eq(Long.class));
     }
 
     @Test
@@ -118,7 +118,7 @@ class TagRarityCacheFallbackTest {
 
     // 태그 하나(Strategy, 게임 10개)를 돌려주도록 jdbc 목을 맞춘다
     private void stubTags(long total) throws Exception {
-        doReturn(total).when(jdbc).queryForObject("SELECT count(*) FROM games", Long.class);
+        doReturn(total).when(jdbc).queryForObject(TagRarityCache.COUNT_GAMES_SQL, Long.class);
         doAnswer(inv -> {
             ResultSet rs = mock(ResultSet.class);
             when(rs.getLong("cnt")).thenReturn(10L);
@@ -130,7 +130,7 @@ class TagRarityCacheFallbackTest {
 
     @Test
     void firstRefreshFailsThenRetryAfter61SecondsGivesRealRarity() throws Exception {
-        doThrow(new IllegalStateException("db down")).when(jdbc).queryForObject("SELECT count(*) FROM games", Long.class);
+        doThrow(new IllegalStateException("db down")).when(jdbc).queryForObject(TagRarityCache.COUNT_GAMES_SQL, Long.class);
 
         cache.onReady();
         assertThat(cache.rarity("Strategy")).isEqualTo(1.0);
@@ -144,7 +144,7 @@ class TagRarityCacheFallbackTest {
 
     @Test
     void startupFailureLogsErrorWithStackTrace() {
-        doThrow(new IllegalStateException("db down")).when(jdbc).queryForObject("SELECT count(*) FROM games", Long.class);
+        doThrow(new IllegalStateException("db down")).when(jdbc).queryForObject(TagRarityCache.COUNT_GAMES_SQL, Long.class);
 
         cache.onReady();
 
@@ -162,7 +162,7 @@ class TagRarityCacheFallbackTest {
         cache.refresh();
         double before = cache.rarity("Strategy");
         appender.list.clear();
-        doThrow(new IllegalStateException("db down")).when(jdbc).queryForObject("SELECT count(*) FROM games", Long.class);
+        doThrow(new IllegalStateException("db down")).when(jdbc).queryForObject(TagRarityCache.COUNT_GAMES_SQL, Long.class);
 
         cache.refresh();
 
@@ -181,7 +181,7 @@ class TagRarityCacheFallbackTest {
         double before = cache.rarity("Strategy");
         assertThat(before).isGreaterThan(0.0);
         appender.list.clear();
-        doReturn(0L).when(jdbc).queryForObject("SELECT count(*) FROM games", Long.class);
+        doReturn(0L).when(jdbc).queryForObject(TagRarityCache.COUNT_GAMES_SQL, Long.class);
 
         cache.refresh();
 

@@ -40,7 +40,7 @@ class TagRarityCacheTest extends PostgresTestBase {
         cleanUp();
         jdbc.update("INSERT INTO tags (name) VALUES ('TR_A'), ('TR_B')");
         for (int i = 0; i < 10; i++) {
-            jdbc.update("INSERT INTO games (appid, name) VALUES (?, ?)", BASE + i, "g" + i);
+            jdbc.update("INSERT INTO games (appid, name, review_count) VALUES (?, ?, 100)", BASE + i, "g" + i);
             jdbc.update("INSERT INTO game_tags (game_id, tag_id, votes) VALUES ((SELECT id FROM games WHERE appid=?), (SELECT id FROM tags WHERE name='TR_A'), 1)", BASE + i);
         }
         jdbc.update("INSERT INTO game_tags (game_id, tag_id, votes) VALUES ((SELECT id FROM games WHERE appid=?), (SELECT id FROM tags WHERE name='TR_B'), 1)", BASE);
@@ -58,10 +58,25 @@ class TagRarityCacheTest extends PostgresTestBase {
         cache.refresh();
 
         // 다른 테스트 데이터가 있어도 되도록 실제 전체 게임 수로 기대값을 구한다
-        long total = jdbc.queryForObject("SELECT count(*) FROM games", Long.class);
+        long total = jdbc.queryForObject("SELECT count(*) FROM games WHERE review_count >= 50", Long.class);
         assertThat(cache.rarity("TR_A")).isCloseTo(Math.log(1.0 + total / 10.0), within(1e-9));
         assertThat(cache.rarity("TR_B")).isCloseTo(Math.log(1.0 + total / 1.0), within(1e-9));
         assertThat(cache.rarity("없는태그")).isEqualTo(0.0);
+    }
+
+    // 리뷰 50개 미만 게임은 태그 표가 불안정하고 수가 많아, 섞이면 기존 추천의 희소도가 통째로 바뀜
+    @Test
+    void ignoresGamesBelowFloor() {
+        jdbc.update("INSERT INTO tags (name) VALUES ('TR_C')");
+        jdbc.update("INSERT INTO games (appid, name, review_count) VALUES (?, 'small', 10)", BASE + 50);
+        jdbc.update("INSERT INTO game_tags (game_id, tag_id, votes) SELECT g.id, t.id, 1 FROM games g, tags t"
+                + " WHERE g.appid = ? AND t.name IN ('TR_A', 'TR_C')", BASE + 50);
+
+        cache.refresh();
+
+        long total = jdbc.queryForObject("SELECT count(*) FROM games WHERE review_count >= 50", Long.class);
+        assertThat(cache.rarity("TR_C")).isEqualTo(0.0);
+        assertThat(cache.rarity("TR_A")).isCloseTo(Math.log(1.0 + total / 10.0), within(1e-9));
     }
 
     @Test

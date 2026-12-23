@@ -1,5 +1,6 @@
 package SteamGame.recommend.domain.taste.service;
 
+import SteamGame.recommend.domain.game.MainPool;
 import SteamGame.recommend.domain.taste.content.TagWeight;
 import SteamGame.recommend.domain.taste.content.TasteContentLoader;
 import SteamGame.recommend.domain.taste.content.TasteType;
@@ -27,6 +28,17 @@ public class TagRarityCache {
     static final long RETRY_INTERVAL_MILLIS = 60_000L;
     // 비어 있을 때 쓰는 대체 희소도, 원래 가중치만으로 순위를 매긴다
     static final double FALLBACK_RARITY = 1.0;
+    // 리뷰 50개 미만 게임도 같은 표에 있지만 기존 추천에 나오지 않으므로 분모와 분자 모두에서 뺌
+    static final String COUNT_GAMES_SQL =
+            "SELECT count(*) FROM games WHERE review_count >= " + MainPool.MIN_REVIEWS;
+    static final String COUNT_TAGS_SQL = """
+            SELECT t.name, count(*) AS cnt
+            FROM game_tags gt
+            JOIN tags t ON t.id = gt.tag_id
+            JOIN games g ON g.id = gt.game_id
+            WHERE g.review_count >= %d
+            GROUP BY t.name
+            """.formatted(MainPool.MIN_REVIEWS);
 
     private final JdbcTemplate jdbc;
     private final TasteContentLoader contentLoader;
@@ -82,15 +94,11 @@ public class TagRarityCache {
         Map<String, Double> next;
         Long total;
         try {
-            total = jdbc.queryForObject("SELECT count(*) FROM games", Long.class);
+            total = jdbc.queryForObject(COUNT_GAMES_SQL, Long.class);
             next = new HashMap<>();
             if (total != null && total > 0) {
                 long gameCount = total;
-                jdbc.query("""
-                        SELECT t.name, count(*) AS cnt
-                        FROM game_tags gt JOIN tags t ON t.id = gt.tag_id
-                        GROUP BY t.name
-                        """, rs -> {
+                jdbc.query(COUNT_TAGS_SQL, rs -> {
                     long cnt = rs.getLong("cnt");
                     if (cnt > 0) {
                         next.put(rs.getString("name"), Math.log(1.0 + (double) gameCount / cnt));

@@ -36,7 +36,12 @@ class TagCooccurrenceWriterTest extends PostgresTestBase {
     }
 
     void tagGame(long appid, String... tagNames) {
-        jdbc.update("INSERT INTO games (appid, name) VALUES (?, ?) ON CONFLICT (appid) DO NOTHING", appid, "G" + appid);
+        tagGame(appid, 100, tagNames);
+    }
+
+    void tagGame(long appid, int reviews, String... tagNames) {
+        jdbc.update("INSERT INTO games (appid, name, review_count) VALUES (?, ?, ?) ON CONFLICT (appid) DO NOTHING",
+                appid, "G" + appid, reviews);
         Long gameId = jdbc.queryForObject("SELECT id FROM games WHERE appid = ?", Long.class, appid);
         for (String name : tagNames) {
             Long tagId = jdbc.queryForObject("""
@@ -95,6 +100,30 @@ class TagCooccurrenceWriterTest extends PostgresTestBase {
         assertThat(count("CoA", "CoB")).isNull();
         assertThat(count("CoC", "CoD")).isEqualTo(1);
         assertThat(cooccurrenceRepository.count()).isEqualTo(1);
+    }
+
+    // 리뷰 50개 미만 게임은 기존 추천에 나오지 않으므로 태그 쌍 통계에도 넣지 않음
+    @Test
+    void ignoresGamesBelowFloor() {
+        tagGame(990041, "CoA", "CoB");
+        tagGame(990042, 10, "CoA", "CoB", "CoC");
+
+        writer.replaceAll();
+
+        assertThat(count("CoA", "CoB")).isEqualTo(1);
+        assertThat(count("CoA", "CoC")).isNull();
+    }
+
+    // 쌍이 있는 게임이 하한 아래뿐이면 계산 결과가 비므로, 이때도 기존 쌍을 지우지 않고 멈춤
+    @Test
+    void onlyGamesBelowFloorHavePairs_failsBeforeDeletingExistingRows() {
+        tagGame(990051, "CoA", "CoB");
+        writer.replaceAll();
+        jdbc.update("DELETE FROM game_tags");
+        tagGame(990052, 10, "CoC", "CoD");
+
+        assertThatThrownBy(() -> writer.replaceAll()).isInstanceOf(IllegalStateException.class);
+        assertThat(count("CoA", "CoB")).isEqualTo(1);
     }
 
     @Test

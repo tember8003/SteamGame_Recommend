@@ -138,6 +138,7 @@ public class StatusQueries {
 
     // games 는 한 번만 훑어 세 개수를 함께 센다, 4만여 건이라 매 조회 전체를 읽어도 가볍다
     // 벡터 칸은 IS NULL 만 보므로 벡터 값을 풀어 읽지 않음
+    // 두 벡터는 리뷰 50개 이상(MainPool.MIN_REVIEWS) 게임에만 만들므로 없음도 그 범위에서만 셈
     public CollectionData collectionData(Instant reviewWritesSince) {
         String sql = """
                 SELECT g.games, g.embedding_missing, g.tag_vector_missing,
@@ -146,8 +147,8 @@ public class StatusQueries {
                        (SELECT MAX(created_at) FROM recommendation_impression) AS last_impression_at
                 FROM (
                     SELECT COUNT(*) AS games,
-                           COUNT(*) FILTER (WHERE embedding IS NULL) AS embedding_missing,
-                           COUNT(*) FILTER (WHERE tag_embedding IS NULL
+                           COUNT(*) FILTER (WHERE embedding IS NULL AND review_count >= 50) AS embedding_missing,
+                           COUNT(*) FILTER (WHERE tag_embedding IS NULL AND review_count >= 50
                                AND EXISTS (SELECT 1 FROM game_tags gt WHERE gt.game_id = games.id)) AS tag_vector_missing
                     FROM games
                 ) g

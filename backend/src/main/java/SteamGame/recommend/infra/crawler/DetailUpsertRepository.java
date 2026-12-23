@@ -27,11 +27,13 @@ public class DetailUpsertRepository {
     }
 
     // 다음 크롤링 대상 appid n개: 미크롤링 우선, 그 다음 오래된 순 → 리뷰 많은 순
+    // 리뷰 50개 미만 게임은 리뷰 본문을 쓰는 화면이 없어 뺌, 넣으면 대상이 두 배 넘게 늘어 기존 게임의 갱신 주기가 밀림
     public java.util.List<Long> selectNextToCrawl(int n) {
         return jdbc.queryForList("""
             SELECT appid FROM games
+            WHERE review_count >= ?
             ORDER BY last_crawled_at ASC NULLS FIRST, review_count DESC NULLS LAST
-            LIMIT ?""", Long.class, n);
+            LIMIT ?""", Long.class, SteamGame.recommend.domain.game.MainPool.MIN_REVIEWS, n);
     }
 
     // appid 의 last_crawled_at 을 갱신
