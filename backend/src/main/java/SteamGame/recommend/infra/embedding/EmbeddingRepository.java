@@ -1,5 +1,6 @@
 package SteamGame.recommend.infra.embedding;
 
+import SteamGame.recommend.domain.game.MainPool;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Repository;
@@ -25,14 +26,16 @@ public class EmbeddingRepository {
     // 임베딩이 없는 게임을 먼저, 그다음 리뷰 많은 순으로 고름, 재임베딩 대상이 신작을 밀어내지 않게 함
     // 재임베딩은 임베딩 글의 내용이 바뀐 게임만 고름, content_updated_at 은 카탈로그 저장이 찍음
     // 상세 수집의 last_crawled_at 은 리뷰 본문만 받아도 찍혀서, 예전에 이것을 기준으로 삼았을 때 같은 글을 하루 약 1,000개씩 다시 임베딩했음
+    // 리뷰 50개 미만 게임은 고르지 않음, 인디 칸은 다른 벡터 표를 쓰고 수가 많아 Gemini 무료 한도를 다 씀
     public List<Long> selectNextToEmbed(int n) {
         return jdbc.queryForList("""
             SELECT appid FROM games
-            WHERE embedding IS NULL
-               OR (content_updated_at IS NOT NULL
-                   AND (embedding_updated_at IS NULL OR content_updated_at > embedding_updated_at))
+            WHERE review_count >= ?
+              AND (embedding IS NULL
+                   OR (content_updated_at IS NOT NULL
+                       AND (embedding_updated_at IS NULL OR content_updated_at > embedding_updated_at)))
             ORDER BY (embedding IS NULL) DESC, review_count DESC NULLS LAST
-            LIMIT ?""", Long.class, n);
+            LIMIT ?""", Long.class, MainPool.MIN_REVIEWS, n);
     }
 
     // 벡터를 pgvector 리터럴로 바인딩해 저장
@@ -102,10 +105,10 @@ public class EmbeddingRepository {
         }
         return jdbc.queryForList("""
                 SELECT appid FROM games
-                WHERE embedding IS NOT NULL AND appid <> ?
+                WHERE embedding IS NOT NULL AND appid <> ? AND review_count >= ?
                 ORDER BY embedding <=> CAST(? AS vector)
                 LIMIT ?""",
-                Long.class, seedAppid, seedVecText, k);
+                Long.class, seedAppid, MainPool.MIN_REVIEWS, seedVecText, k);
     }
 
     // 여러 appid 의 임베딩을 pgvector 리터럴 텍스트로 한 번에 읽음, 임베딩 없는 appid 는 맵에서 빠짐

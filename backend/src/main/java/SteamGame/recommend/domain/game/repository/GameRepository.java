@@ -1,5 +1,6 @@
 package SteamGame.recommend.domain.game.repository;
 
+import SteamGame.recommend.domain.game.MainPool;
 import SteamGame.recommend.domain.game.entity.Game;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.domain.Pageable;
@@ -12,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 
 // 추천 후보 쿼리는 모두 NOT g.non_game 으로 벤치마크 툴 같은 비게임 앱을, NOT g.catalog_stale 로 카탈로그에서 사라져 가격이 멈춘 게임을 빼고, 이름 검색과 appid 조회는 그대로 찾게 둠
+// 리뷰 50개 미만 게임도 같은 표에 있어 요청값과 무관하게 MainPool.REVIEW_FLOOR 로 하한을 강제함, 후보 쿼리를 더하면 MainPoolFloorTest 에도 더함
 @Repository
 public interface GameRepository extends JpaRepository<Game, Long> {
     @Query(value = """
@@ -21,7 +23,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     INNER JOIN reviews r ON g.appid = r.appid 
     WHERE (:tagCount = 0 OR t.name IN :tagNames)
         AND NOT g.non_game AND NOT g.catalog_stale
-        AND r.total_reviews >= :review
+        AND r.total_reviews >= """ + MainPool.REVIEW_FLOOR + """
         AND (:korean_check IS NULL OR g.korean_support = :korean_check)
         AND (:free IS NULL OR g.is_free = :free)
         AND (
@@ -56,7 +58,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     INNER JOIN reviews r ON g.appid = r.appid
     WHERE t.name IN :tagNames
         AND NOT g.non_game AND NOT g.catalog_stale
-        AND r.total_reviews >= :review
+        AND r.total_reviews >= """ + MainPool.REVIEW_FLOOR + """
         AND (:korean_check IS NULL OR g.korean_support = :korean_check)
         AND (:free IS NULL OR g.is_free = :free)
         AND g.appid NOT IN :excludeAppids
@@ -75,7 +77,9 @@ public interface GameRepository extends JpaRepository<Game, Long> {
 
     Optional<Game> findByAppid(long appid);
 
-    List<Game> findByNameStartingWithIgnoreCase(String prefix, Pageable pageable);
+    // 자동완성용, 고른 게임이 비슷한 게임 추천의 시드가 되므로 리뷰 하한을 함께 받음
+    List<Game> findByNameStartingWithIgnoreCaseAndReviewCountGreaterThanEqual(String prefix, Integer minReviews,
+                                                                              Pageable pageable);
 
     @Query("SELECT g FROM Game g WHERE g.appid IN :appIds")
     List<Game> findByAppidIn(@Param("appIds") List<Long> appIds);
@@ -91,7 +95,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     @Query(value = """
     SELECT g.* FROM games g
     INNER JOIN reviews r ON g.appid = r.appid 
-    WHERE r.total_reviews >= :review
+    WHERE r.total_reviews >= """ + MainPool.REVIEW_FLOOR + """
         AND NOT g.non_game AND NOT g.catalog_stale
         AND (:korean_check IS NULL OR g.korean_support = :korean_check)
         AND (:free IS NULL OR g.is_free = :free)
@@ -107,7 +111,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     @Query(value = """
     SELECT g.* FROM games g
     INNER JOIN reviews r ON g.appid = r.appid
-    WHERE r.total_reviews >= :review
+    WHERE r.total_reviews >= """ + MainPool.REVIEW_FLOOR + """
         AND NOT g.non_game AND NOT g.catalog_stale
         AND r.positive_review_text IS NOT NULL AND r.positive_review_text <> ''
         AND r.negative_review_text IS NOT NULL AND r.negative_review_text <> ''
@@ -124,7 +128,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     INNER JOIN reviews r ON g.appid = r.appid
     WHERE g.embedding IS NOT NULL
         AND NOT g.non_game AND NOT g.catalog_stale
-        AND r.total_reviews >= :review
+        AND r.total_reviews >= """ + MainPool.REVIEW_FLOOR + """
         AND (:korean_check IS NULL OR g.korean_support = :korean_check)
         AND (:free IS NULL OR g.is_free = :free)
         AND (:excludeCount = 0 OR g.appid NOT IN (:excludeAppids))
@@ -158,7 +162,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     INNER JOIN reviews r ON g.appid = r.appid
     WHERE g.tag_embedding IS NOT NULL
         AND NOT g.non_game AND NOT g.catalog_stale
-        AND r.total_reviews >= :review
+        AND r.total_reviews >= """ + MainPool.REVIEW_FLOOR + """
         AND (:korean_check IS NULL OR g.korean_support = :korean_check)
         AND (:free IS NULL OR g.is_free = :free)
         AND (:excludeCount = 0 OR g.appid NOT IN (:excludeAppids))
@@ -200,7 +204,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     INNER JOIN reviews r ON g.appid = r.appid
     WHERE g.embedding IS NOT NULL
         AND NOT g.non_game AND NOT g.catalog_stale
-        AND r.total_reviews >= :review
+        AND r.total_reviews >= """ + MainPool.REVIEW_FLOOR + """
         AND (:korean IS NULL OR g.korean_support = :korean)
         AND (:free IS NULL OR g.is_free = :free)
         AND (
@@ -261,7 +265,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     @Query(value = """
     SELECT g.* FROM games g
     INNER JOIN reviews r ON g.appid = r.appid
-    WHERE r.total_reviews >= :review
+    WHERE r.total_reviews >= """ + MainPool.REVIEW_FLOOR + """
         AND NOT g.non_game AND NOT g.catalog_stale
         AND (:korean IS NULL OR g.korean_support = :korean)
         AND (:free IS NULL OR g.is_free = :free)

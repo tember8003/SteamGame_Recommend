@@ -6,6 +6,7 @@ import SteamGame.recommend.domain.game.repository.ReviewRepository;
 import SteamGame.recommend.domain.recommendation.dto.ReviewResponseDTO;
 import SteamGame.recommend.domain.recommendation.dto.SteamAppDTO;
 import SteamGame.recommend.domain.game.GamePrice;
+import SteamGame.recommend.domain.game.MainPool;
 import SteamGame.recommend.domain.game.entity.Game;
 import SteamGame.recommend.domain.game.mapper.GameMapper;
 import SteamGame.recommend.domain.game.repository.GameRepository;
@@ -238,7 +239,8 @@ public class GameService {
 
     public List<GameSearchResponseDTO> searchNames(String prefix) {
         Pageable limit5 = PageRequest.of(0, 5);
-        List<Game> gameList = gameRepository.findByNameStartingWithIgnoreCase(prefix, limit5);
+        List<Game> gameList = gameRepository.findByNameStartingWithIgnoreCaseAndReviewCountGreaterThanEqual(
+                prefix, MainPool.MIN_REVIEWS, limit5);
 
         List<GameSearchResponseDTO> gameName = new ArrayList<>();
 

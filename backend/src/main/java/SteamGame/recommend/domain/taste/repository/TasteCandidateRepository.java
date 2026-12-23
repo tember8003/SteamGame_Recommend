@@ -1,5 +1,6 @@
 package SteamGame.recommend.domain.taste.repository;
 
+import SteamGame.recommend.domain.game.MainPool;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -23,7 +24,7 @@ public class TasteCandidateRepository {
             JOIN game_tags gt ON gt.game_id = g.id
             JOIN tags t ON t.id = gt.tag_id
             JOIN unnest(CAST(:tags AS text[]), CAST(:weights AS float8[])) AS w(tag, weight) ON w.tag = t.name
-            WHERE r.total_reviews >= :review
+            WHERE r.total_reviews >= """ + MainPool.REVIEW_FLOOR + """
               AND NOT g.non_game AND NOT g.catalog_stale
               AND (CAST(:korean AS boolean) IS NULL OR g.korean_support = CAST(:korean AS boolean))
               AND (CAST(:free AS boolean) IS NULL OR g.is_free = CAST(:free AS boolean))

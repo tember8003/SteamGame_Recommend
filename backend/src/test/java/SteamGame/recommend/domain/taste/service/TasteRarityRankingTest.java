@@ -40,7 +40,7 @@ class TasteRarityRankingTest extends PostgresTestBase {
         // 게임 0은 드문 태그만, 게임 1~9는 흔한 태그만 갖는다
         for (int i = 0; i < 10; i++) {
             long appid = BASE + i;
-            jdbc.update("INSERT INTO games (appid, name) VALUES (?, ?)", appid, "g" + i);
+            jdbc.update("INSERT INTO games (appid, name, review_count) VALUES (?, ?, 100)", appid, "g" + i);
             jdbc.update("INSERT INTO reviews (appid, total_reviews) VALUES (?, 1000)", appid);
             String tag = i == 0 ? "RK_RARE" : "RK_COMMON";
             jdbc.update("INSERT INTO game_tags (game_id, tag_id, votes) VALUES ((SELECT id FROM games WHERE appid=?), (SELECT id FROM tags WHERE name=?), 1)",

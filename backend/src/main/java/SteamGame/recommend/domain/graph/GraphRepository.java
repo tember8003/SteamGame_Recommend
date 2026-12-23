@@ -1,5 +1,6 @@
 package SteamGame.recommend.domain.graph;
 
+import SteamGame.recommend.domain.game.MainPool;
 import SteamGame.recommend.domain.graph.dto.GraphNeighbor;
 import SteamGame.recommend.domain.graph.dto.GraphNode;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,11 +22,11 @@ public class GraphRepository {
     public List<GraphNode> searchByName(String q, int limit) {
         return jdbc.query("""
                 SELECT appid, name, image_url FROM games
-                WHERE embedding IS NOT NULL AND name ILIKE ?
+                WHERE embedding IS NOT NULL AND name ILIKE ? AND review_count >= ?
                 ORDER BY review_count DESC NULLS LAST
                 LIMIT ?""",
                 (rs, i) -> new GraphNode(rs.getLong("appid"), rs.getString("name"), rs.getString("image_url")),
-                "%" + q + "%", limit);
+                "%" + q + "%", MainPool.MIN_REVIEWS, limit);
     }
 
     // 비게임 앱은 이웃에서 빼고, 이름 검색에는 남겨 시작 게임으로는 고를 수 있게 함
@@ -43,10 +44,11 @@ public class GraphRepository {
                        (1 - (g.embedding <=> CAST(? AS vector))) AS similarity
                 FROM games g
                 WHERE g.embedding IS NOT NULL AND g.appid <> ? AND NOT g.non_game AND NOT g.catalog_stale
+                  AND g.review_count >= ?
                 ORDER BY g.embedding <=> CAST(? AS vector)
                 LIMIT ?""",
                 (rs, i) -> new GraphNeighbor(rs.getLong("appid"), rs.getString("name"),
                         rs.getString("image_url"), rs.getString("genres"), rs.getDouble("similarity")),
-                seedVec, seedAppid, seedVec, k);
+                seedVec, seedAppid, MainPool.MIN_REVIEWS, seedVec, k);
     }
 }

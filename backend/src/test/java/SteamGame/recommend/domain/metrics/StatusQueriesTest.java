@@ -152,7 +152,7 @@ class StatusQueriesTest extends PostgresTestBase {
 
     // 게임 하나를 넣는다, 두 벡터 칸을 채울지 고르고 tagged 면 game_tags 를 하나 단다
     private void game(long appid, boolean withEmbedding, boolean withTagVector, boolean tagged) {
-        jdbc.update("INSERT INTO games (appid, name) VALUES (?, ?)", appid, "g" + appid);
+        jdbc.update("INSERT INTO games (appid, name, review_count) VALUES (?, ?, 100)", appid, "g" + appid);
         if (withEmbedding) {
             jdbc.update("UPDATE games SET embedding = array_fill(0.1::real, ARRAY[768])::vector WHERE appid = ?", appid);
         }
@@ -289,6 +289,22 @@ class StatusQueriesTest extends PostgresTestBase {
         assertThat(d.reviewTextWrites() - before.reviewTextWrites()).isEqualTo(2);
         assertThat(d.lastFunnelEventAt()).isEqualTo(Instant.parse("2026-11-20T11:00:00Z"));
         assertThat(d.lastImpressionAt()).isEqualTo(Instant.parse("2026-11-20T09:00:00Z"));
+    }
+
+    // 리뷰 50개 미만 게임은 두 벡터를 만들지 않으므로 "없음"으로 세면 경고가 늘 켜짐, 전체 게임 수에는 그대로 듦
+    @Test
+    void collectionData_missingCountsOnlyMainPool() {
+        StatusQueries.CollectionData before = queries.collectionData(NOW.minus(Duration.ofHours(24)));
+        game(990011, false, false, true);
+        jdbc.update("UPDATE games SET review_count = 10 WHERE appid = 990011");
+        game(990012, false, false, true);
+        jdbc.update("UPDATE games SET review_count = 50 WHERE appid = 990012");
+
+        StatusQueries.CollectionData d = queries.collectionData(NOW.minus(Duration.ofHours(24)));
+
+        assertThat(d.games() - before.games()).isEqualTo(2);
+        assertThat(d.embeddingMissing() - before.embeddingMissing()).isEqualTo(1);
+        assertThat(d.tagVectorMissing() - before.tagVectorMissing()).isEqualTo(1);
     }
 
     @Test

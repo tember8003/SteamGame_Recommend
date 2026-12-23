@@ -26,7 +26,7 @@ class EmbeddingRepositoryTest extends PostgresTestBase {
     }
 
     private void game(long appid, String name) {
-        jdbc.update("INSERT INTO games (appid, name) VALUES (?, ?)", appid, name);
+        jdbc.update("INSERT INTO games (appid, name, review_count) VALUES (?, ?, 100)", appid, name);
     }
 
     private float[] vec(double... head) {
@@ -175,6 +175,18 @@ class EmbeddingRepositoryTest extends PostgresTestBase {
 
         assertThat(next).contains(330L);
         assertThat(next).doesNotContain(331L);
+    }
+
+    // 리뷰 50개 미만 게임은 인디 칸만 쓰고 그쪽은 다른 벡터 표를 씀, Gemini 무료 한도를 여기에 쓰지 않음
+    @Test
+    void selectNextToEmbed_skipsBelowFloor() {
+        game(390L, "Small");
+        game(391L, "SmallStale");
+        repo.updateEmbedding(391L, vec(1.0));
+        jdbc.update("UPDATE games SET review_count = 10 WHERE appid = 390");
+        jdbc.update("UPDATE games SET review_count = 49, content_updated_at = now() + interval '1 day' WHERE appid = 391");
+
+        assertThat(repo.selectNextToEmbed(50)).doesNotContain(390L, 391L);
     }
 
     @Test
