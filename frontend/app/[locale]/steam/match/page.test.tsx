@@ -4,8 +4,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { renderToString } from "react-dom/server";
 
 vi.mock("@/lib/api", () => ({ recommendMatch: vi.fn() }));
+vi.mock("@/lib/scrollToResults", () => ({ scrollToResultsIfBelow: vi.fn() }));
 
 import { recommendMatch } from "@/lib/api";
+import { scrollToResultsIfBelow } from "@/lib/scrollToResults";
 import { LocaleProvider } from "@/lib/i18n/LocaleProvider";
 import { ko } from "@/lib/i18n/messages/ko";
 import MatchView from "./MatchView";
@@ -195,5 +197,24 @@ describe("MatchPage", () => {
     expect(vi.mocked(recommendMatch).mock.calls[0][0]).toMatchObject({
       currency: "KRW", budgetUsd: null, budgetKrw: 20000, onSale: false, deckOk: true, hiddenGem: true,
     });
+  });
+
+  it("추천 결과가 도착하면 결과 패널로 이동을 한 번 호출한다", async () => {
+    vi.mocked(recommendMatch).mockResolvedValue({
+      criteria: { nlParseFailed: false },
+      games: [{ appid: 1, name: "Alpha", headerImage: "a.jpg" }],
+      reviews: [{ positiveRating: 90 }],
+      explanations: [{ reasons: [], caveats: [] }],
+      shortfall: false,
+    });
+
+    render(<MatchView initialQuery="cozy" />);
+    expect(scrollToResultsIfBelow).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /match/i }));
+    await waitFor(() => expect(screen.getByText("Alpha")).toBeInTheDocument());
+
+    expect(scrollToResultsIfBelow).toHaveBeenCalledTimes(1);
+    expect(scrollToResultsIfBelow).toHaveBeenCalledWith(expect.any(HTMLElement));
   });
 });

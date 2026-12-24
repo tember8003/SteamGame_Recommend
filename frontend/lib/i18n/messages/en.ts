@@ -301,6 +301,9 @@ export const en = {
     noGamesHint: "Please check the game name or try a different game!",
     ready: "Ready to find similar games",
     readyHint: "Search for a game to get recommendations based on similar tags and features!",
+    indieTitle: "Lesser-known indies",
+    indieNote: "Few reviews so far, so less proven",
+    indieReviews: "{count} reviews",
   },
   random: {
     title: "Game Recommend",

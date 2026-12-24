@@ -1,14 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 // gamesSearch 호출 여부,횟수만 확인하면 되므로 lib/api 전체를 목킹함(이 페이지는 gamesSearch, recommendSimilar 만 씀)
 vi.mock("@/lib/api", () => ({
   gamesSearch: vi.fn(),
   recommendSimilar: vi.fn(),
 }));
+vi.mock("@/lib/scrollToResults", () => ({
+  scrollToResultsIfBelow: vi.fn(),
+}));
 
-import { gamesSearch } from "@/lib/api";
+import { gamesSearch, recommendSimilar } from "@/lib/api";
+import { scrollToResultsIfBelow } from "@/lib/scrollToResults";
+import { LocaleProvider } from "@/lib/i18n/LocaleProvider";
 import SimilarRecommendPage from "../SimilarView";
 
 afterEach(() => {
@@ -68,5 +73,105 @@ describe("SimilarRecommendPage 자동완성 경합", () => {
     await Promise.resolve();
 
     expect(screen.queryByText("Portal 2")).not.toBeInTheDocument();
+  });
+
+  it("추천 결과가 도착하면 결과 패널로 이동을 한 번 호출한다", async () => {
+    vi.mocked(recommendSimilar).mockResolvedValue({
+      usedTags: ["Action"],
+      recommendedGame: [{ appid: 1, name: "Hades II", headerImage: "h2.jpg" }],
+      review: [{ positiveRating: 95 }],
+    });
+
+    render(<SimilarRecommendPage initialQuery="Hades" />);
+    expect(scrollToResultsIfBelow).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /get recommendations/i }));
+    await waitFor(() => expect(screen.getByText("Hades II")).toBeInTheDocument());
+
+    expect(scrollToResultsIfBelow).toHaveBeenCalledTimes(1);
+    expect(scrollToResultsIfBelow).toHaveBeenCalledWith(expect.any(HTMLElement));
+  });
+
+  it("indieGames 가 오면 인디 칸을 보여 주고, 없거나 비면 숨긴다", async () => {
+    vi.mocked(recommendSimilar).mockResolvedValueOnce({
+      usedTags: ["Action"],
+      recommendedGame: [{ appid: 1, name: "Hades II", headerImage: "h2.jpg" }],
+      review: [{ positiveRating: 95 }],
+      indieGames: [
+        { game: { appid: 71, name: "Tiny Gem 1", headerImage: "i1.jpg" }, totalReviews: 12, positiveRating: 90 },
+        { game: { appid: 72, name: "Tiny Gem 2", headerImage: "i2.jpg" }, totalReviews: 24, positiveRating: 85 },
+        { game: { appid: 73, name: "Tiny Gem 3", headerImage: "i3.jpg" }, totalReviews: 8, positiveRating: 88 },
+      ],
+    });
+
+    render(
+      <LocaleProvider locale="ko">
+        <SimilarRecommendPage initialQuery="Hades" />
+      </LocaleProvider>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "추천 받기" }));
+    await waitFor(() => expect(screen.getByText("덜 알려진 인디")).toBeInTheDocument());
+    expect(screen.getByText("Tiny Gem 1")).toBeInTheDocument();
+    expect(screen.getByText("리뷰 12개")).toBeInTheDocument();
+
+    cleanup();
+
+    vi.mocked(recommendSimilar).mockResolvedValueOnce({
+      usedTags: ["Action"],
+      recommendedGame: [{ appid: 1, name: "Hades II", headerImage: "h2.jpg" }],
+      review: [{ positiveRating: 95 }],
+    });
+    render(
+      <LocaleProvider locale="ko">
+        <SimilarRecommendPage initialQuery="Hades" />
+      </LocaleProvider>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "추천 받기" }));
+    await waitFor(() => expect(screen.getByText("Hades II")).toBeInTheDocument());
+    expect(screen.queryByText("덜 알려진 인디")).not.toBeInTheDocument();
+  });
+
+  it("다시 추천은 위 6개와 인디 3개를 모두 excludeAppids 에 넣고, 다음 응답의 인디가 비면 칸을 숨긴다", async () => {
+    const mainSix = [1, 2, 3, 4, 5, 6].map((id) => ({
+      appid: id,
+      name: `Main ${id}`,
+      headerImage: `m${id}.jpg`,
+    }));
+    const indieThree = [71, 72, 73].map((id) => ({
+      game: { appid: id, name: `Indie ${id}`, headerImage: `i${id}.jpg` },
+      totalReviews: 15,
+      positiveRating: 90,
+    }));
+    vi.mocked(recommendSimilar)
+      .mockResolvedValueOnce({
+        usedTags: ["Action"],
+        recommendedGame: mainSix,
+        review: mainSix.map(() => ({ positiveRating: 90 })),
+        indieGames: indieThree,
+      })
+      .mockResolvedValueOnce({
+        usedTags: ["Action"],
+        recommendedGame: [{ appid: 11, name: "Next Main", headerImage: "m11.jpg" }],
+        review: [{ positiveRating: 92 }],
+        indieGames: [],
+      });
+
+    render(
+      <LocaleProvider locale="ko">
+        <SimilarRecommendPage initialQuery="Hades" />
+      </LocaleProvider>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "추천 받기" }));
+    await waitFor(() => expect(screen.getByText("덜 알려진 인디")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "다시 추천" }));
+    await waitFor(() => expect(screen.getByText("Next Main")).toBeInTheDocument());
+
+    expect(recommendSimilar).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(recommendSimilar).mock.calls[1][1].excludeAppids).toEqual(
+      expect.arrayContaining([1, 2, 3, 4, 5, 6, 71, 72, 73])
+    );
+    expect(screen.queryByText("덜 알려진 인디")).not.toBeInTheDocument();
+    expect(screen.getByText("Next Main")).toBeInTheDocument();
   });
 });

@@ -200,5 +200,15 @@ describe("GameCard 설명", () => {
       render(<GameCard game={{ ...BASE_GAME, free: true }} />);
       expect(screen.getByText("Free")).toBeInTheDocument();
     });
+
+    it("badge 가 있으면 배지를 보여 주고 없으면 배지 요소를 그리지 않음", () => {
+      const { container } = render(<GameCard game={BASE_GAME} badge="리뷰 12개" />);
+      expect(screen.getByText("리뷰 12개")).toBeInTheDocument();
+      expect(container.querySelector("[data-slot-badge]")).toHaveTextContent("리뷰 12개");
+      cleanup();
+
+      const { container: withoutBadge } = render(<GameCard game={BASE_GAME} />);
+      expect(withoutBadge.querySelector("[data-slot-badge]")).toBeNull();
+    });
   });
 });

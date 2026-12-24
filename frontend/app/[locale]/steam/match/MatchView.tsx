@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import WorkshopIntro from "@/components/WorkshopIntro";
 import GlassPanel from "@/components/ui/GlassPanel";
 import MatchResults from "@/components/MatchResults";
@@ -10,6 +10,7 @@ import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { currencyFor } from "@/lib/price";
 import { recommendMatch } from "@/lib/api";
 import { mergeShownAppids, toExcludeAppids } from "@/lib/reroll";
+import { scrollToResultsIfBelow } from "@/lib/scrollToResults";
 import type { MatchResult } from "@/lib/types";
 import styles from "./page.module.css";
 
@@ -49,6 +50,13 @@ export default function MatchView({ initialQuery }: { initialQuery: string }) {
   const [invalid, setInvalid] = useState(false);
 
   const textRef = useRef<HTMLTextAreaElement>(null);
+  const resultPanelRef = useRef<HTMLElement>(null);
+
+  // 쌓인 배치에서는 추천 결과가 입력 패널 아래에 나타나므로, 결과가 도착하면 결과 패널 머리로 이동함
+  useEffect(() => {
+    if (!result) return;
+    scrollToResultsIfBelow(resultPanelRef.current);
+  }, [result]);
 
   // 서술, 예산, 인원이나 세일, 덱, 숨은 명작 필터 중 하나라도 있으면 유효한 요청임
   // 필터만 켜고 보내면 백엔드가 리뷰 많은 순 풀에서 좋아요 취향으로 뽑아 '세일 중 내 취향' 목록이 됨
@@ -219,7 +227,7 @@ export default function MatchView({ initialQuery }: { initialQuery: string }) {
             </button>
           </GlassPanel>
 
-          <GlassPanel as="section" className={styles.resultPanel}>
+          <GlassPanel as="section" ref={resultPanelRef} className={styles.resultPanel}>
             <div className={styles.resultHeader}>
               <h2 className={styles.resultTitle}>{t("match.resultTitle")}</h2>
               <p className={styles.resultSubtitle}>{t("match.resultSubtitle")}</p>

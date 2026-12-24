@@ -303,6 +303,9 @@ export const ko: Messages = {
     noGamesHint: "게임 이름을 확인하거나 다른 게임으로 시도해 보세요!",
     ready: "비슷한 게임을 찾을 준비 완료",
     readyHint: "게임을 검색하면 비슷한 태그와 특징을 바탕으로 추천을 받아요!",
+    indieTitle: "덜 알려진 인디",
+    indieNote: "리뷰가 아직 적어 검증이 덜 된 게임입니다",
+    indieReviews: "리뷰 {count}개",
   },
   random: {
     title: "게임 추천",

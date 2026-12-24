@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import WorkshopIntro from "@/components/WorkshopIntro";
 import GlassPanel from "@/components/ui/GlassPanel";
 import RecommendResults, { type ReviewDisplayOptions } from "@/components/RecommendResults";
 import { useT } from "@/lib/i18n/useT";
 import { recommendInput } from "@/lib/api";
 import { mergeShownAppids, toExcludeAppids } from "@/lib/reroll";
+import { scrollToResultsIfBelow } from "@/lib/scrollToResults";
 import type { RecommendationResult } from "@/lib/types";
 import styles from "./page.module.css";
 
@@ -41,6 +42,13 @@ export default function InputView({ initialQuery }: { initialQuery: string }) {
   const [invalid, setInvalid] = useState(false);
 
   const textRef = useRef<HTMLTextAreaElement>(null);
+  const resultPanelRef = useRef<HTMLElement>(null);
+
+  // 쌓인 배치에서는 추천 결과가 입력 패널 아래에 나타나므로, 결과가 도착하면 결과 패널 머리로 이동함
+  useEffect(() => {
+    if (!result) return;
+    scrollToResultsIfBelow(resultPanelRef.current);
+  }, [result]);
 
   // isFresh 가 true 면 새 검색(이전에 나온 게임을 제외하지 않음), false 면 다시추천(누적된 appid 를 제외함)
   async function runRecommend(isFresh: boolean) {
@@ -154,7 +162,7 @@ export default function InputView({ initialQuery }: { initialQuery: string }) {
             </button>
           </GlassPanel>
 
-          <GlassPanel as="section" className={styles.resultPanel}>
+          <GlassPanel as="section" ref={resultPanelRef} className={styles.resultPanel}>
             <div className={styles.resultHeader}>
               <h2 className={styles.resultTitle}>{t("input.resultTitle")}</h2>
               <p className={styles.resultSubtitle}>{t("input.resultSubtitle")}</p>

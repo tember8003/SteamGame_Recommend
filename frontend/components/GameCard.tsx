@@ -29,6 +29,7 @@ export default function GameCard({
   className,
   feedback,
   explanation,
+  badge,
   discovery = false,
   compact = false,
 }: {
@@ -36,6 +37,7 @@ export default function GameCard({
   className?: string;
   feedback?: GameCardFeedback;
   explanation?: MatchExplanation;
+  badge?: string;
   discovery?: boolean;
   compact?: boolean;
 }) {
@@ -102,6 +104,12 @@ export default function GameCard({
 
       <div className={styles.body}>
         <h3 className={styles.title}>{game.name}</h3>
+
+        {badge ? (
+          <span data-slot-badge className={styles.slotBadge}>
+            {badge}
+          </span>
+        ) : null}
 
         {hasMeta ? (
           <div className={styles.meta}>

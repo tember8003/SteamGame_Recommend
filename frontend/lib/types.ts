@@ -61,10 +61,18 @@ export interface ReviewResponse {
   positiveRating?: number
 }
 
+export interface IndiePick {
+  game: SteamApp
+  totalReviews: number
+  positiveRating?: number | null
+}
+
 export interface RecommendationResult {
   usedTags: string[]
   recommendedGame: SteamApp[]
   review: ReviewResponse[]
+  // 예전 응답이나 플래그 꺼짐 상태에서는 비어 있거나 없을 수 있음
+  indieGames?: IndiePick[]
 }
 
 // recommend/* 요청 공통 옵션, review 는 최소 리뷰 수, koreanCheck, freeCheck 는 null 을 허용함
