@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import WorkshopIntro from "@/components/WorkshopIntro";
 import GlassPanel from "@/components/ui/GlassPanel";
 import RecommendResults, { type ReviewDisplayOptions } from "@/components/RecommendResults";
+import IndieSlot from "@/components/IndieSlot";
 import { useT } from "@/lib/i18n/useT";
 import { gamesSearch, recommendSimilar } from "@/lib/api";
 import { mergeShownAppids, toExcludeAppids } from "@/lib/reroll";
+import { scrollToResultsIfBelow } from "@/lib/scrollToResults";
 import type { GameSearchResult, RecommendationResult } from "@/lib/types";
 import styles from "./page.module.css";
 
@@ -42,6 +44,7 @@ export default function SimilarRecommendPage({ initialQuery = "" }: { initialQue
 
   const inputRef = useRef<HTMLInputElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const resultPanelRef = useRef<HTMLElement>(null);
   // 자동완성 목록에서 항목을 고른 직후엔 같은 입력값으로 검색을 다시 태우지 않도록 막는 표시
   const skipNextSearchRef = useRef(false);
   // 매 조회마다 증가하는 요청 번호, 응답이 왔을 때 이 번호가 최신이 아니면(더 나중 요청,선택,닫기로 무효화됨) 결과를 버림
@@ -111,6 +114,12 @@ export default function SimilarRecommendPage({ initialQuery = "" }: { initialQue
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
+  // 쌓인 배치에서는 추천 결과가 입력 패널 아래에 나타나므로, 결과가 도착하면 결과 패널 머리로 이동함
+  useEffect(() => {
+    if (!result) return;
+    scrollToResultsIfBelow(resultPanelRef.current);
+  }, [result]);
+
   function selectSuggestion(name: string) {
     skipNextSearchRef.current = true;
     invalidatePendingSearch();
@@ -145,7 +154,10 @@ export default function SimilarRecommendPage({ initialQuery = "" }: { initialQue
         excludeAppids: isFresh ? undefined : toExcludeAppids(shownAppids),
       });
       setResult(data);
-      setShownAppids((prev) => mergeShownAppids(isFresh ? [] : prev, data.recommendedGame));
+      const indieApps = (data.indieGames ?? []).map((p) => p.game);
+      setShownAppids((prev) =>
+        mergeShownAppids(isFresh ? [] : prev, [...data.recommendedGame, ...indieApps])
+      );
       setStatus("idle");
     } catch (error) {
       setResult(null);
@@ -262,7 +274,7 @@ export default function SimilarRecommendPage({ initialQuery = "" }: { initialQue
             </GlassPanel>
           </div>
 
-          <GlassPanel as="section" className={styles.resultPanel}>
+          <GlassPanel as="section" ref={resultPanelRef} className={styles.resultPanel}>
             <h2 className={styles.resultTitle}>{t("similar.resultTitle")}</h2>
 
             {status === "error" ? (
@@ -281,16 +293,19 @@ export default function SimilarRecommendPage({ initialQuery = "" }: { initialQue
                 <p>{t("similar.noGamesHint")}</p>
               </div>
             ) : result && games.length > 0 ? (
-              <RecommendResults
-                usedTags={result.usedTags}
-                usedTagsLabel={t("similar.usedTagsLabel")}
-                games={games}
-                reviews={result.review}
-                context="SIMILAR"
-                reviewOptions={REVIEW_OPTIONS}
-                onRecommendAgain={handleRecommendAgain}
-                recommendAgainDisabled={loading}
-              />
+              <>
+                <RecommendResults
+                  usedTags={result.usedTags}
+                  usedTagsLabel={t("similar.usedTagsLabel")}
+                  games={games}
+                  reviews={result.review}
+                  context="SIMILAR"
+                  reviewOptions={REVIEW_OPTIONS}
+                  onRecommendAgain={handleRecommendAgain}
+                  recommendAgainDisabled={loading}
+                />
+                <IndieSlot picks={result.indieGames ?? []} rankOffset={games.length} />
+              </>
             ) : (
               <div className={styles.notice}>
                 <h3>{t("similar.ready")}</h3>

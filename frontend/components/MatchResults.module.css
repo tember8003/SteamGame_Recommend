@@ -11,9 +11,10 @@
   line-height: 1.5;
 }
 
+/* 두 칸 배치 안쪽 폭에서도 카드가 두 열로 놓이도록 최소 폭을 240px 로 둠 */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   gap: 22px;
 }
 

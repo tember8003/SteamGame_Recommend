@@ -1,16 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 
 // recommendInput 이 자동 호출되지 않아야 함을 확인하기 위해 lib/api 를 목킹함
 vi.mock("@/lib/api", () => ({
   recommendInput: vi.fn(),
 }));
+vi.mock("@/lib/scrollToResults", () => ({
+  scrollToResultsIfBelow: vi.fn(),
+}));
 
 import { recommendInput } from "@/lib/api";
+import { scrollToResultsIfBelow } from "@/lib/scrollToResults";
 import { LocaleProvider } from "@/lib/i18n/LocaleProvider";
 import { ko } from "@/lib/i18n/messages/ko";
+import InputView from "./InputView";
 import InputPage from "./page";
 
 afterEach(() => {
@@ -51,5 +56,22 @@ describe("InputPage ?q= 프리필", () => {
     expect(html).toContain(ko.input.title);
     expect(html).not.toContain("Loading");
     expect(html).not.toContain("불러오는 중");
+  });
+
+  it("추천 결과가 도착하면 결과 패널로 이동을 한 번 호출한다", async () => {
+    vi.mocked(recommendInput).mockResolvedValue({
+      usedTags: ["Cozy"],
+      recommendedGame: [{ appid: 1, name: "Stardew Valley", headerImage: "sv.jpg" }],
+      review: [{ positiveRating: 98 }],
+    });
+
+    render(<InputView initialQuery="cozy farming" />);
+    expect(scrollToResultsIfBelow).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /get recommendations/i }));
+    await waitFor(() => expect(screen.getByText("Stardew Valley")).toBeInTheDocument());
+
+    expect(scrollToResultsIfBelow).toHaveBeenCalledTimes(1);
+    expect(scrollToResultsIfBelow).toHaveBeenCalledWith(expect.any(HTMLElement));
   });
 });
