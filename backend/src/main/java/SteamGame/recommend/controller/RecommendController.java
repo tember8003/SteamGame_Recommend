@@ -4,6 +4,7 @@ import SteamGame.recommend.domain.game.dto.GameNameRequestDTO;
 import SteamGame.recommend.domain.game.dto.GameRequestDTO;
 import SteamGame.recommend.domain.game.dto.SteamIdRequestDTO;
 import SteamGame.recommend.domain.game.dto.TextRequestDTO;
+import SteamGame.recommend.domain.recommendation.dto.IndiePickDTO;
 import SteamGame.recommend.domain.recommendation.dto.MatchRequestDTO;
 import SteamGame.recommend.domain.recommendation.dto.MatchResultDTO;
 import SteamGame.recommend.domain.recommendation.dto.RecommendationResultDTO;
@@ -23,6 +24,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -78,12 +80,26 @@ public class RecommendController {
         impressionService.record(clientId, steamId, context, appids);
     }
 
-    // 비슷한 게임 추천은 게임마다 고른 순위기를 함께 남긴다, 출처 목록은 appid 목록과 같은 순서로 넘긴다
-    private void logSimilarImpressions(String clientId, List<SteamAppDTO> games) {
-        if (games == null) {
+    // 비슷한 게임 추천은 게임마다 고른 순위기를 함께 남긴다, 위 결과 뒤에 인디 칸을 이어 한 번에 기록함
+    private void logSimilarImpressions(String clientId, List<SteamAppDTO> games, List<IndiePickDTO> indie) {
+        if (games == null && indie == null) {
             return;
         }
-        List<SteamAppDTO> logged = games.stream().filter(game -> game.getAppid() != null).toList();
+        List<SteamAppDTO> logged = new ArrayList<>();
+        if (games != null) {
+            for (SteamAppDTO game : games) {
+                if (game != null && game.getAppid() != null) {
+                    logged.add(game);
+                }
+            }
+        }
+        if (indie != null) {
+            for (IndiePickDTO pick : indie) {
+                if (pick != null && pick.game() != null && pick.game().getAppid() != null) {
+                    logged.add(pick.game());
+                }
+            }
+        }
         impressionService.record(clientId, null, FeedbackContext.SIMILAR,
                 logged.stream().map(SteamAppDTO::getAppid).toList(),
                 logged.stream().map(SteamAppDTO::getSource).toList());
@@ -230,7 +246,7 @@ public class RecommendController {
 
             log.info("Similar game recommendation successful: gameName={}, extracted tags={}, found {} games\"",
                     dto.getGameName(), result.getUsedTags(), result.getRecommendedGame().size());
-            logSimilarImpressions(dto.getClientId(), result.getRecommendedGame());
+            logSimilarImpressions(dto.getClientId(), result.getRecommendedGame(), result.getIndieGames());
             return ResponseEntity.ok(result);
 
         } catch (Exception e) {

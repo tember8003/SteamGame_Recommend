@@ -95,14 +95,21 @@ class SummaryTest(unittest.TestCase):
         s["collection"]["jobs"] = [{"batchType": "detail_rolling", "lastSuccessAt": "2026-11-27T12:30:00Z",
                                     "lastNote": "withText=992 noText=8 malformed=0 failed=0",
                                     "runs7d": 28, "failedRuns7d": 0}]
-        s["collection"]["data"] = {"games": 40122, "reviewTextWrites24h": 3982}
+        s["collection"]["data"] = {"games": 40122, "reviewTextWrites24h": 3982, "textVectorMissing": 42}
         text = sa.summary_text(s, None, 41, now=datetime(2026, 11, 28, 0, 0, tzinfo=timezone.utc))
         self.assertIn("2026-11-28 09:00 KST", text)
         self.assertIn("[정상] 경고 없음", text)
         self.assertIn("ok 상세 수집", text)
         self.assertIn("11-27 21:30", text)
         self.assertIn("게임 40,122, 24시간 리뷰 저장 3,982", text)
+        self.assertIn("설명문 벡터 없음 42", text)
         self.assertIn("(4일째)", text)
+
+    def test_summary_defaults_missing_text_vector_count_to_zero(self):
+        s = status()
+        s["collection"]["data"] = {"games": 40122}
+        text = sa.summary_text(s, None, 41, now=datetime(2026, 11, 28, 0, 0, tzinfo=timezone.utc))
+        self.assertIn("설명문 벡터 없음 0", text)
 
     def test_summary_when_unreachable(self):
         text = sa.summary_text(None, "UNREACHABLE", 41)

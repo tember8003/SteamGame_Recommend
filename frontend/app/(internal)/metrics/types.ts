@@ -45,7 +45,9 @@ export interface CollectionJob {
   runs7d: number; failedRuns7d: number;
 }
 export interface CollectionData {
-  games: number; embeddingMissing: number; tagVectorMissing: number; reviewTextWrites24h: number;
+  games: number; embeddingMissing: number; tagVectorMissing: number;
+  textVectorMissing?: number;
+  reviewTextWrites24h: number;
   lastFunnelEventAt: string | null; lastImpressionAt: string | null;
 }
 export interface CollectionFlag { name: string; enabled: boolean }

@@ -161,7 +161,7 @@ const JOB_LABEL: Record<string, string> = {
 export const jobLabel = (batchType: string) => labelOr(JOB_LABEL, batchType);
 
 // 기능 설정 이름표, 모르는 이름은 그대로 보여 준다
-const FLAG_LABEL: Record<string, string> = { similarInterleave: '인터리빙' };
+const FLAG_LABEL: Record<string, string> = { similarInterleave: '인터리빙', indieSlot: '인디 칸' };
 export const flagLabel = (name: string) => labelOr(FLAG_LABEL, name);
 
 export type JobState = '정상' | '실행 중' | '실패' | '주기 초과' | '기록 없음' | '멈춤 추정';

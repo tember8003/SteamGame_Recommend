@@ -79,7 +79,7 @@ const sampleStatus: Status = {
       },
     ],
     data: {
-      games: 44656, embeddingMissing: 12, tagVectorMissing: 300, reviewTextWrites24h: 950,
+      games: 44656, embeddingMissing: 12, tagVectorMissing: 300, textVectorMissing: 42, reviewTextWrites24h: 950,
       lastFunnelEventAt: '2026-11-20T11:00:00Z', lastImpressionAt: null,
     },
     flags: [{ name: 'similarInterleave', enabled: false }],
@@ -353,6 +353,7 @@ describe('MetricsPage', () => {
     const data = within(section).getByLabelText('실제 데이터');
     expect(within(data).getByText('44,656')).toBeInTheDocument();
     expect(within(data).getByText('GNN 벡터 없는 게임').nextSibling).toHaveTextContent('300');
+    expect(within(data).getByText('설명문 벡터 없는 게임').nextSibling).toHaveTextContent('42');
     // 마지막 퍼널 이벤트 UTC 2026-11-20T11:00:00Z 는 한국 시간으로 11-20 20:00 이다
     expect(within(data).getByText('2026-11-20 20:00')).toBeInTheDocument();
     expect(within(data).getByText('마지막 추천 노출').nextSibling).toHaveTextContent('-');
@@ -443,6 +444,22 @@ describe('MetricsPage', () => {
     expect(within(warnings).getByText('GNN 학습 주기 초과')).toBeInTheDocument();
     const gnnRow = within(screen.getByLabelText('배치 작업')).getByText('GNN 학습').closest('tr')!;
     expect(within(gnnRow).getByText('기록 없음')).toBeInTheDocument();
+  });
+
+  // 예전 백엔드 응답에 textVectorMissing 이 없어도 0 으로 보여 주며 깨지지 않는다
+  it('defaults missing textVectorMissing to 0 for older backend responses', async () => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    const legacyData = { ...sampleStatus.collection.data };
+    delete legacyData.textVectorMissing;
+    vi.mocked(fetchStatus).mockResolvedValue({
+      ...sampleStatus,
+      collection: { ...sampleStatus.collection, data: legacyData },
+    });
+    render(<MetricsPage />);
+    await goTo('수집');
+    const data = await screen.findByLabelText('실제 데이터');
+    expect(within(data).getByText('설명문 벡터 없는 게임').nextSibling).toHaveTextContent('0');
   });
 });
 

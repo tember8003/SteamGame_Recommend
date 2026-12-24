@@ -44,8 +44,13 @@ public record MetricsStatusDTO(Server server, List<Event> recentEvents, Errors e
     }
 
     // tagVectorMissing 은 태그가 하나라도 있는데 GNN 벡터가 없는 게임 수다, 태그 없는 게임은 학습 대상이 아님
-    public record Data(long games, long embeddingMissing, long tagVectorMissing, long reviewTextWrites24h,
-                       String lastFunnelEventAt, String lastImpressionAt) {
+    // textVectorMissing 은 비게임이 아니고 리뷰 3개 이상인데 설명문 벡터(game_text_embeddings)가 없는 게임 수다
+    public record Data(long games, long embeddingMissing, long tagVectorMissing, long textVectorMissing,
+                       long reviewTextWrites24h, String lastFunnelEventAt, String lastImpressionAt) {
+        public Data(long games, long embeddingMissing, long tagVectorMissing, long reviewTextWrites24h,
+                    String lastFunnelEventAt, String lastImpressionAt) {
+            this(games, embeddingMissing, tagVectorMissing, 0L, reviewTextWrites24h, lastFunnelEventAt, lastImpressionAt);
+        }
     }
 
     public record Flag(String name, boolean enabled) {
