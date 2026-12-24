@@ -307,6 +307,24 @@ class StatusQueriesTest extends PostgresTestBase {
         assertThat(d.tagVectorMissing() - before.tagVectorMissing()).isEqualTo(1);
     }
 
+    // 설명문 벡터 없음은 비게임이 아니고 리뷰 3개 이상인데 game_text_embeddings 행이 없는 게임만 셈
+    @Test
+    void textVectorMissing_countsGamesWithoutRow() {
+        StatusQueries.CollectionData before = queries.collectionData(NOW.minus(Duration.ofHours(24)));
+        jdbc.update("INSERT INTO games (appid, name, review_count, non_game) VALUES (990021, 'has', 10, false)");
+        jdbc.update("""
+                INSERT INTO game_text_embeddings (appid, embedding, model, embedded_at)
+                VALUES (990021, array_fill(0.1::real, ARRAY[1024])::vector, 'bge-m3', now())""");
+        jdbc.update("INSERT INTO games (appid, name, review_count, non_game) VALUES (990022, 'missIndie', 3, false)");
+        jdbc.update("INSERT INTO games (appid, name, review_count, non_game) VALUES (990023, 'missMain', 100, false)");
+        jdbc.update("INSERT INTO games (appid, name, review_count, non_game) VALUES (990024, 'tooSmall', 2, false)");
+        jdbc.update("INSERT INTO games (appid, name, review_count, non_game) VALUES (990025, 'tool', 100, true)");
+
+        StatusQueries.CollectionData d = queries.collectionData(NOW.minus(Duration.ofHours(24)));
+
+        assertThat(d.textVectorMissing() - before.textVectorMissing()).isEqualTo(2);
+    }
+
     @Test
     void collectionData_emptyTablesGiveZerosAndNullTimes() {
         StatusQueries.CollectionData d = queries.collectionData(NOW.minus(Duration.ofHours(24)));

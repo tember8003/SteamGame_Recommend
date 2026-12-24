@@ -4,10 +4,12 @@ import SteamGame.recommend.domain.game.entity.Game;
 import SteamGame.recommend.domain.game.repository.GameRepository;
 import SteamGame.recommend.domain.game.service.GameService;
 import SteamGame.recommend.domain.impression.entity.ImpressionSource;
+import SteamGame.recommend.domain.recommendation.dto.IndiePickDTO;
 import SteamGame.recommend.domain.recommendation.dto.RecommendationResultDTO;
 import SteamGame.recommend.domain.recommendation.dto.ReviewResponseDTO;
 import SteamGame.recommend.domain.recommendation.dto.SteamAppDTO;
 import SteamGame.recommend.domain.recommendation.entity.TagPairKey;
+import SteamGame.recommend.domain.recommendation.similar.IndieSlotRecommender;
 import SteamGame.recommend.domain.recommendation.similar.RecommendProperties;
 import SteamGame.recommend.domain.recommendation.similar.SimilarInterleaveRecommender;
 import SteamGame.recommend.domain.tag.repository.TagRepository;
@@ -53,6 +55,7 @@ public class RecommendServiceImpl implements RecommendService {
     private final EmbeddingProperties embeddingProperties;
     private final RecommendProperties recommendProperties;
     private final SimilarInterleaveRecommender similarInterleaveRecommender;
+    private final IndieSlotRecommender indieSlotRecommender;
 
     public RecommendServiceImpl(
             SteamApiService steamApiService,
@@ -67,7 +70,8 @@ public class RecommendServiceImpl implements RecommendService {
             EmbeddingRepository embeddingRepository,
             EmbeddingProperties embeddingProperties,
             RecommendProperties recommendProperties,
-            SimilarInterleaveRecommender similarInterleaveRecommender
+            SimilarInterleaveRecommender similarInterleaveRecommender,
+            IndieSlotRecommender indieSlotRecommender
     ) {
         this.steamApiService = steamApiService;
         this.geminiApiService = geminiApiService;
@@ -82,6 +86,7 @@ public class RecommendServiceImpl implements RecommendService {
         this.embeddingProperties = embeddingProperties;
         this.recommendProperties = recommendProperties;
         this.similarInterleaveRecommender = similarInterleaveRecommender;
+        this.indieSlotRecommender = indieSlotRecommender;
     }
 
     // 출처가 비어 있는 게임에만 출처를 붙인다, 섞기 결과가 이미 붙인 출처는 덮지 않는다
@@ -363,11 +368,11 @@ public class RecommendServiceImpl implements RecommendService {
     }
 
     @Override
-    public RecommendationResultDTO recommendBySimilarGame(String gameName,int review, Boolean koreanCheck, Boolean freeCheck, Set<Long> excludeAppids){
+    public RecommendationResultDTO recommendBySimilarGame(String gameName, int review, Boolean koreanCheck,
+                                                          Boolean freeCheck, Set<Long> excludeAppids) {
         List<String> selectedTags = tagService.getTagsByGame(gameName);
-        Optional<Game> selectedGame = gameRepository.findByNameIgnoreCase(gameName);
-        long selectedAppId = selectedGame.orElseThrow().getAppid();
-
+        Game selectedGame = gameRepository.findByNameIgnoreCase(gameName).orElseThrow();
+        long selectedAppId = selectedGame.getAppid();
 
         if (selectedTags.isEmpty()) {
             throw new ResponseStatusException(
@@ -377,15 +382,33 @@ public class RecommendServiceImpl implements RecommendService {
 
         log.info(selectedTags.toString());
 
-        List<String> topTags = tagService.getTopTags(selectedTags,TOP_TAGS_COUNT);
-
+        List<String> topTags = tagService.getTopTags(selectedTags, TOP_TAGS_COUNT);
         Set<Long> exclude = (excludeAppids != null) ? new HashSet<>(excludeAppids) : new HashSet<>();
         exclude.add(selectedAppId);
 
+        RecommendationResultDTO main = similarMain(
+                selectedAppId, selectedGame.getName(), topTags, review, koreanCheck, freeCheck, exclude, excludeAppids);
+
+        // 기존 결과가 완성된 뒤에만 인디 칸을 붙인다, 위 6개와 겹치지 않게 제외 목록에 합침
+        Set<Long> indieExclude = new HashSet<>(exclude);
+        if (main.getRecommendedGame() != null) {
+            for (SteamAppDTO g : main.getRecommendedGame()) {
+                if (g.getAppid() != null) {
+                    indieExclude.add(g.getAppid());
+                }
+            }
+        }
+        List<IndiePickDTO> indieGames = indieSlotRecommender.recommend(selectedAppId, koreanCheck, freeCheck, indieExclude);
+        return new RecommendationResultDTO(main.getUsedTags(), main.getRecommendedGame(), main.getReview(), indieGames);
+    }
+
+    private RecommendationResultDTO similarMain(long selectedAppId, String selectedName, List<String> topTags,
+                                                int review, Boolean koreanCheck, Boolean freeCheck,
+                                                Set<Long> exclude, Set<Long> callerExcludeAppids) {
         // 플래그가 켜져 있으면 설명문 임베딩과 태그 구조 임베딩 결과를 섞는다, 둘 다 비면 아래 기존 경로로 내려간다
         if (recommendProperties.isSimilarInterleaveEnabled()) {
             List<SteamAppDTO> mixed = new ArrayList<>(similarInterleaveRecommender.recommend(
-                    selectedAppId, selectedGame.get().getName(), review, koreanCheck, freeCheck, exclude));
+                    selectedAppId, selectedName, review, koreanCheck, freeCheck, exclude));
             if (!mixed.isEmpty()) {
                 List<SteamAppDTO> ranked = topUp(mixed, picked -> {
                     Set<Long> ex = new HashSet<>(picked);
@@ -418,13 +441,13 @@ public class RecommendServiceImpl implements RecommendService {
         List<SteamAppDTO> resultGames = null;
 
         for (int attempt = 0; attempt < 5; attempt++) {
-            List<SteamAppDTO> games =recommendWithCooccurrence(topTags, review, koreanCheck, freeCheck, excludeAppids);
+            List<SteamAppDTO> games = recommendWithCooccurrence(topTags, review, koreanCheck, freeCheck, callerExcludeAppids);
 
             List<SteamAppDTO> filteredGames = games.stream()
                     .filter(app -> !app.getAppid().equals(selectedAppId))
                     .collect(Collectors.toList());
 
-            if(!filteredGames.isEmpty()){
+            if (!filteredGames.isEmpty()) {
                 resultGames = filteredGames;
                 break;
             }
@@ -438,7 +461,7 @@ public class RecommendServiceImpl implements RecommendService {
 
         markSource(resultGames, ImpressionSource.TAG);
         List<ReviewResponseDTO> reviewResponseDTOS = gameService.ResponseList(resultGames);
-        return new RecommendationResultDTO(topTags, resultGames,reviewResponseDTOS);
+        return new RecommendationResultDTO(topTags, resultGames, reviewResponseDTOS);
     }
 
 }

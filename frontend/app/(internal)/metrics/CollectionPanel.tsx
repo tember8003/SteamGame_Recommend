@@ -81,6 +81,7 @@ export default function CollectionPanel({ collection }: { collection: Collection
             <div><dt>게임 수</dt><dd>{num(data.games)}</dd></div>
             <div><dt>임베딩 빈 게임</dt><dd>{num(data.embeddingMissing)}</dd></div>
             <div><dt>GNN 벡터 없는 게임</dt><dd>{num(data.tagVectorMissing)}</dd></div>
+            <div><dt>설명문 벡터 없는 게임</dt><dd>{num(data.textVectorMissing ?? 0)}</dd></div>
             <div><dt>24시간 리뷰 본문 저장</dt><dd>{num(data.reviewTextWrites24h)}</dd></div>
             <div><dt>마지막 퍼널 이벤트</dt><dd>{data.lastFunnelEventAt ? formatKst(data.lastFunnelEventAt) : '-'}</dd></div>
             <div><dt>마지막 추천 노출</dt><dd>{data.lastImpressionAt ? formatKst(data.lastImpressionAt) : '-'}</dd></div>

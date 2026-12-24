@@ -106,10 +106,11 @@ public class MetricsStatusService {
                     CollectionHealth.stale(interval, j.lastSuccessAt(), now), j.runs7d(), j.failedRuns7d());
         }).toList();
         MetricsStatusDTO.Data data = new MetricsStatusDTO.Data(d.games(), d.embeddingMissing(), d.tagVectorMissing(),
-                d.reviewTextWrites(), isoOrNull(d.lastFunnelEventAt()), isoOrNull(d.lastImpressionAt()));
+                d.textVectorMissing(), d.reviewTextWrites(), isoOrNull(d.lastFunnelEventAt()), isoOrNull(d.lastImpressionAt()));
         // 설정값은 기동 때 정해져 바뀌지 않지만, 꺼져 있는 것이 의도인지 화면에서 바로 확인하려고 함께 싣는다
         List<MetricsStatusDTO.Flag> flags = List.of(
-                new MetricsStatusDTO.Flag("similarInterleave", recommendProperties.isSimilarInterleaveEnabled()));
+                new MetricsStatusDTO.Flag("similarInterleave", recommendProperties.isSimilarInterleaveEnabled()),
+                new MetricsStatusDTO.Flag("indieSlot", recommendProperties.isIndieSlotEnabled()));
 
         // 운영 경고도 같은 목록에 붙여 화면과 디스코드 체크가 따로 손대지 않고 함께 다루게 함
         List<MetricsStatusDTO.Warning> warnings = new java.util.ArrayList<>(

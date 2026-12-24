@@ -4,6 +4,7 @@ import SteamGame.recommend.domain.game.repository.GameRepository;
 import SteamGame.recommend.domain.game.service.GameService;
 import SteamGame.recommend.domain.recommendation.dto.RecommendationResultDTO;
 import SteamGame.recommend.domain.recommendation.dto.SteamAppDTO;
+import SteamGame.recommend.domain.recommendation.similar.IndieSlotRecommender;
 import SteamGame.recommend.domain.recommendation.similar.RecommendProperties;
 import SteamGame.recommend.domain.recommendation.similar.SimilarInterleaveRecommender;
 import SteamGame.recommend.domain.tag.repository.TagRepository;
@@ -42,7 +43,7 @@ class RecommendServiceImplInputTest {
             mock(SteamApiService.class), geminiApiService, mock(TagService.class), mock(TagRepository.class),
             cacheService, gameService, mock(GameRepository.class), mock(CooccurrenceService.class),
             embeddingService, mock(EmbeddingRepository.class), new EmbeddingProperties(),
-            new RecommendProperties(), mock(SimilarInterleaveRecommender.class));
+            new RecommendProperties(), mock(SimilarInterleaveRecommender.class), mock(IndieSlotRecommender.class));
 
     private static SteamAppDTO app(long appid) {
         SteamAppDTO dto = new SteamAppDTO();

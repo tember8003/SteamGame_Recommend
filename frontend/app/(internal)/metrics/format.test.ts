@@ -182,6 +182,7 @@ describe('sourceLabel', () => {
     expect(crimeLabel('INNOCENT')).toBe('무죄');
     expect(contextLabel('MATCH')).toBe('매칭');
     expect(flagLabel('similarInterleave')).toBe('인터리빙');
+    expect(flagLabel('indieSlot')).toBe('인디 칸');
   });
 });
 

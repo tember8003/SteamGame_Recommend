@@ -1,5 +1,6 @@
 package SteamGame.recommend.domain.metrics.repository;
 
+import SteamGame.recommend.domain.game.MainPool;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -68,8 +69,12 @@ public class StatusQueries {
     }
 
     // 작업 보고와 견줄 실제 DB 상태다, 시각은 기록이 없으면 null 로 둔다
-    public record CollectionData(long games, long embeddingMissing, long tagVectorMissing, long reviewTextWrites,
-                                 Instant lastFunnelEventAt, Instant lastImpressionAt) {
+    public record CollectionData(long games, long embeddingMissing, long tagVectorMissing, long textVectorMissing,
+                                 long reviewTextWrites, Instant lastFunnelEventAt, Instant lastImpressionAt) {
+        public CollectionData(long games, long embeddingMissing, long tagVectorMissing, long reviewTextWrites,
+                              Instant lastFunnelEventAt, Instant lastImpressionAt) {
+            this(games, embeddingMissing, tagVectorMissing, 0L, reviewTextWrites, lastFunnelEventAt, lastImpressionAt);
+        }
     }
 
     // 요청한 작업 종류마다 하나씩 요청 순서대로 돌려준다, 기록이 없는 종류도 빈 요약으로 채움
@@ -136,28 +141,30 @@ public class StatusQueries {
                         rs.getInt("failed_runs_7d")));
     }
 
-    // games 는 한 번만 훑어 세 개수를 함께 센다, 4만여 건이라 매 조회 전체를 읽어도 가볍다
-    // 벡터 칸은 IS NULL 만 보므로 벡터 값을 풀어 읽지 않음
-    // 두 벡터는 리뷰 50개 이상(MainPool.MIN_REVIEWS) 게임에만 만들므로 없음도 그 범위에서만 셈
+    // games 는 한 번만 훑어 개수를 함께 센다, 벡터 칸은 IS NULL 만 보므로 벡터 값을 풀어 읽지 않음
+    // 기존 두 벡터는 리뷰 50개 이상(MainPool.MIN_REVIEWS), 설명문 벡터는 비게임이 아닌 리뷰 3개 이상(MainPool.INDIE_MIN_REVIEWS) 범위에서만 셈
     public CollectionData collectionData(Instant reviewWritesSince) {
         String sql = """
-                SELECT g.games, g.embedding_missing, g.tag_vector_missing,
+                SELECT g.games, g.embedding_missing, g.tag_vector_missing, g.text_vector_missing,
                        (SELECT COUNT(*) FROM reviews WHERE text_updated_at >= ?) AS review_text_writes,
                        (SELECT MAX(created_at) FROM funnel_event) AS last_funnel_event_at,
                        (SELECT MAX(created_at) FROM recommendation_impression) AS last_impression_at
                 FROM (
                     SELECT COUNT(*) AS games,
-                           COUNT(*) FILTER (WHERE embedding IS NULL AND review_count >= 50) AS embedding_missing,
-                           COUNT(*) FILTER (WHERE tag_embedding IS NULL AND review_count >= 50
-                               AND EXISTS (SELECT 1 FROM game_tags gt WHERE gt.game_id = games.id)) AS tag_vector_missing
+                           COUNT(*) FILTER (WHERE embedding IS NULL AND review_count >= %d) AS embedding_missing,
+                           COUNT(*) FILTER (WHERE tag_embedding IS NULL AND review_count >= %d
+                               AND EXISTS (SELECT 1 FROM game_tags gt WHERE gt.game_id = games.id)) AS tag_vector_missing,
+                           COUNT(*) FILTER (WHERE NOT non_game AND review_count >= %d
+                               AND NOT EXISTS (SELECT 1 FROM game_text_embeddings te WHERE te.appid = games.appid)) AS text_vector_missing
                     FROM games
                 ) g
-                """;
+                """.formatted(MainPool.MIN_REVIEWS, MainPool.MIN_REVIEWS, MainPool.INDIE_MIN_REVIEWS);
         return jdbc.queryForObject(sql,
                 (rs, i) -> new CollectionData(
                         rs.getLong("games"),
                         rs.getLong("embedding_missing"),
                         rs.getLong("tag_vector_missing"),
+                        rs.getLong("text_vector_missing"),
                         rs.getLong("review_text_writes"),
                         instant(rs, "last_funnel_event_at"),
                         instant(rs, "last_impression_at")),

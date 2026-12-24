@@ -233,7 +233,8 @@ def summary_text(status, fetch_error, disk, now=None, backup=None):
         lines.append(f"{mark} {job_label(j.get('batchType')):<7} 성공 {kst(j.get('lastSuccessAt'))}  7일 {j.get('runs7d', 0)}회/실패 {j.get('failedRuns7d', 0)}  {note}")
     lines.append("```")
     lines.append(f"게임 {data.get('games', 0):,}, 24시간 리뷰 저장 {data.get('reviewTextWrites24h', 0):,}, "
-                 f"임베딩 없음 {data.get('embeddingMissing', 0):,}, GNN 벡터 없음 {data.get('tagVectorMissing', 0):,}")
+                 f"임베딩 없음 {data.get('embeddingMissing', 0):,}, GNN 벡터 없음 {data.get('tagVectorMissing', 0):,}, "
+                 f"설명문 벡터 없음 {data.get('textVectorMissing', 0):,}")
     lines.append(f"마지막 이벤트 {kst(data.get('lastFunnelEventAt'))}, 마지막 추천 노출 {kst(data.get('lastImpressionAt'))}")
     lines.extend(ops_lines(status.get("ops")))
     return "\n".join(lines)

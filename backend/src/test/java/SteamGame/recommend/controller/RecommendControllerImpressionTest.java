@@ -8,6 +8,7 @@ import SteamGame.recommend.domain.game.dto.SteamIdRequestDTO;
 import SteamGame.recommend.domain.game.dto.TextRequestDTO;
 import SteamGame.recommend.domain.impression.entity.ImpressionSource;
 import SteamGame.recommend.domain.impression.service.ImpressionService;
+import SteamGame.recommend.domain.recommendation.dto.IndiePickDTO;
 import SteamGame.recommend.domain.recommendation.dto.MatchRequestDTO;
 import SteamGame.recommend.domain.recommendation.dto.MatchResultDTO;
 import SteamGame.recommend.domain.recommendation.dto.RecommendationResultDTO;
@@ -101,6 +102,32 @@ class RecommendControllerImpressionTest {
 
         verify(impressionService).record("cid", null, FeedbackContext.SIMILAR, List.of(2L, 3L),
                 List.of(ImpressionSource.GEMINI, ImpressionSource.GNN));
+    }
+
+    @Test
+    void similarLogsIndieAfterMain() {
+        RecommendationResultDTO r = recResult(1L, 2L, 3L, 4L, 5L, 6L);
+        for (int i = 0; i < 6; i++) {
+            r.getRecommendedGame().get(i).setSource(i % 2 == 0 ? ImpressionSource.GEMINI : ImpressionSource.GNN);
+        }
+        List<IndiePickDTO> indie = new ArrayList<>();
+        for (long id : new long[]{71L, 72L, 73L}) {
+            SteamAppDTO dto = app(id);
+            dto.setSource(ImpressionSource.INDIE);
+            indie.add(new IndiePickDTO(dto, 15, new java.math.BigDecimal("90.00")));
+        }
+        r.setIndieGames(indie);
+        when(recommendService.recommendBySimilarGame(any(), anyInt(), any(), any(), any())).thenReturn(r);
+        GameNameRequestDTO dto = new GameNameRequestDTO();
+        dto.setClientId("cid");
+
+        controller.randomGameBySimilarGame(dto);
+
+        verify(impressionService).record("cid", null, FeedbackContext.SIMILAR,
+                List.of(1L, 2L, 3L, 4L, 5L, 6L, 71L, 72L, 73L),
+                List.of(ImpressionSource.GEMINI, ImpressionSource.GNN, ImpressionSource.GEMINI,
+                        ImpressionSource.GNN, ImpressionSource.GEMINI, ImpressionSource.GNN,
+                        ImpressionSource.INDIE, ImpressionSource.INDIE, ImpressionSource.INDIE));
     }
 
     @Test

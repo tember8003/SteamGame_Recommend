@@ -5,8 +5,10 @@ import SteamGame.recommend.domain.game.entity.Game;
 import SteamGame.recommend.domain.game.repository.GameRepository;
 import SteamGame.recommend.domain.game.service.GameService;
 import SteamGame.recommend.domain.impression.entity.ImpressionSource;
+import SteamGame.recommend.domain.recommendation.dto.IndiePickDTO;
 import SteamGame.recommend.domain.recommendation.dto.RecommendationResultDTO;
 import SteamGame.recommend.domain.recommendation.dto.SteamAppDTO;
+import SteamGame.recommend.domain.recommendation.similar.IndieSlotRecommender;
 import SteamGame.recommend.domain.recommendation.similar.RecommendProperties;
 import SteamGame.recommend.domain.recommendation.similar.SimilarInterleaveRecommender;
 import SteamGame.recommend.domain.tag.repository.TagRepository;
@@ -18,12 +20,15 @@ import SteamGame.recommend.infra.embedding.EmbeddingProperties;
 import SteamGame.recommend.infra.embedding.EmbeddingRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,6 +49,7 @@ class RecommendServiceImplSimilarTest {
     GameRepository gameRepository = mock(GameRepository.class);
     EmbeddingRepository embeddingRepository = mock(EmbeddingRepository.class);
     SimilarInterleaveRecommender interleaveRecommender = mock(SimilarInterleaveRecommender.class);
+    IndieSlotRecommender indieSlotRecommender = mock(IndieSlotRecommender.class);
     RecommendProperties recommendProperties = new RecommendProperties();
     EmbeddingProperties embeddingProperties = new EmbeddingProperties();
 
@@ -51,7 +57,7 @@ class RecommendServiceImplSimilarTest {
             mock(SteamApiService.class), mock(GeminiApiService.class), tagService, mock(TagRepository.class),
             mock(CacheService.class), gameService, gameRepository, mock(CooccurrenceService.class),
             mock(GeminiEmbeddingService.class), embeddingRepository, embeddingProperties,
-            recommendProperties, interleaveRecommender);
+            recommendProperties, interleaveRecommender, indieSlotRecommender);
 
     private static SteamAppDTO app(long appid, ImpressionSource source) {
         SteamAppDTO dto = new SteamAppDTO();
@@ -69,6 +75,7 @@ class RecommendServiceImplSimilarTest {
         when(tagService.getTopTags(any(), anyInt())).thenReturn(List.of("Metroidvania"));
         when(gameRepository.findByNameIgnoreCase("Seed Game")).thenReturn(Optional.of(seed));
         when(gameService.ResponseList(any())).thenReturn(List.of());
+        when(indieSlotRecommender.recommend(anyLong(), any(), any(), any())).thenReturn(List.of());
     }
 
     @Test
@@ -179,5 +186,61 @@ class RecommendServiceImplSimilarTest {
         verify(gameService).findNearestSampled(any(), anyInt(), any(), any(), anyBoolean(), any(), excluded.capture(),
                 anyInt(), anyInt());
         assertThat(excluded.getValue()).containsExactlyInAnyOrder(10L, 99L);
+    }
+
+    @Test
+    void attachesIndiePicksAfterMain() {
+        when(embeddingRepository.findEmbeddingByAppid(10L)).thenReturn(new float[768]);
+        when(gameService.findNearestSampled(any(), anyInt(), any(), any(), anyBoolean(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(fresh(1, 2, 3, 4));
+        IndiePickDTO indie = new IndiePickDTO(app(71, ImpressionSource.INDIE), 12, new BigDecimal("91.50"));
+        when(indieSlotRecommender.recommend(eq(10L), eq(true), eq(false), eq(Set.of(99L, 10L, 1L, 2L, 3L, 4L))))
+                .thenReturn(List.of(indie));
+
+        RecommendationResultDTO result = service.recommendBySimilarGame("Seed Game", 50, true, false, Set.of(99L));
+
+        assertThat(result.getIndieGames()).containsExactly(indie);
+        verify(indieSlotRecommender).recommend(10L, true, false, Set.of(99L, 10L, 1L, 2L, 3L, 4L));
+    }
+
+    @Test
+    void indieIsCalledOnEveryMainPath() {
+        IndiePickDTO indie = new IndiePickDTO(app(71, ImpressionSource.INDIE), 15, new BigDecimal("88.00"));
+        when(indieSlotRecommender.recommend(anyLong(), any(), any(), any())).thenReturn(List.of(indie));
+
+        // 섞기 경로
+        recommendProperties.setSimilarInterleaveEnabled(true);
+        when(interleaveRecommender.recommend(anyLong(), anyString(), anyInt(), any(), any(), any()))
+                .thenReturn(List.of(app(1, ImpressionSource.GEMINI), app(2, ImpressionSource.GNN),
+                        app(3, ImpressionSource.GEMINI), app(4, ImpressionSource.GNN),
+                        app(5, ImpressionSource.GEMINI), app(6, ImpressionSource.GNN)));
+        assertThat(service.recommendBySimilarGame("Seed Game", 50, null, null, Set.of()).getIndieGames())
+                .containsExactly(indie);
+
+        // Gemini 경로
+        recommendProperties.setSimilarInterleaveEnabled(false);
+        when(embeddingRepository.findEmbeddingByAppid(10L)).thenReturn(new float[768]);
+        when(gameService.findNearestSampled(any(), anyInt(), any(), any(), anyBoolean(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(fresh(1, 2, 3, 4, 5, 6));
+        assertThat(service.recommendBySimilarGame("Seed Game", 50, null, null, Set.of()).getIndieGames())
+                .containsExactly(indie);
+
+        // 태그 대체 경로
+        when(embeddingRepository.findEmbeddingByAppid(10L)).thenReturn(null);
+        when(gameService.findNonDuplicate(any(), anyInt(), any(), any(), anyBoolean(), any(), any()))
+                .thenReturn(fresh(7, 8));
+        assertThat(service.recommendBySimilarGame("Seed Game", 50, null, null, Set.of()).getIndieGames())
+                .containsExactly(indie);
+    }
+
+    @Test
+    void mainNotFound_doesNotCallIndie() {
+        when(embeddingRepository.findEmbeddingByAppid(10L)).thenReturn(null);
+        when(gameService.findNonDuplicate(any(), anyInt(), any(), any(), anyBoolean(), any(), any()))
+                .thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.recommendBySimilarGame("Seed Game", 50, null, null, Set.of()))
+                .isInstanceOf(ResponseStatusException.class);
+        verify(indieSlotRecommender, never()).recommend(anyLong(), any(), any(), any());
     }
 }

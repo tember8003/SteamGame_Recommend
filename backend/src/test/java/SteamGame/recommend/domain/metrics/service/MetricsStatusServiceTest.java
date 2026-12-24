@@ -168,23 +168,26 @@ class MetricsStatusServiceTest {
 
     @Test
     void collection_mapsDataFigures() {
-        when(queries.collectionData(any())).thenReturn(new StatusQueries.CollectionData(44656, 12, 300, 0,
+        when(queries.collectionData(any())).thenReturn(new StatusQueries.CollectionData(44656, 12, 300, 42, 0,
                 Instant.parse("2026-11-20T11:00:00.555555Z"), null));
 
         MetricsStatusDTO.Data data = service("abc").status().collection().data();
 
-        assertThat(data).isEqualTo(new MetricsStatusDTO.Data(44656, 12, 300, 0, "2026-11-20T11:00:00.555Z", null));
+        assertThat(data).isEqualTo(new MetricsStatusDTO.Data(44656, 12, 300, 42, 0, "2026-11-20T11:00:00.555Z", null));
     }
 
     @Test
     void collection_flagReflectsRecommendProperties() {
-        assertThat(service("abc").status().collection().flags())
-                .containsExactly(new MetricsStatusDTO.Flag("similarInterleave", false));
+        assertThat(service("abc").status().collection().flags()).containsExactly(
+                new MetricsStatusDTO.Flag("similarInterleave", false),
+                new MetricsStatusDTO.Flag("indieSlot", false));
 
         recommendProperties.setSimilarInterleaveEnabled(true);
+        recommendProperties.setIndieSlotEnabled(true);
 
-        assertThat(service("abc").status().collection().flags())
-                .containsExactly(new MetricsStatusDTO.Flag("similarInterleave", true));
+        assertThat(service("abc").status().collection().flags()).containsExactly(
+                new MetricsStatusDTO.Flag("similarInterleave", true),
+                new MetricsStatusDTO.Flag("indieSlot", true));
     }
 
     // 경고는 판정 규칙 결과를 그대로 싣는다, 상세 수집이 24시간 안에 끝났는데 본문 저장이 0이면 경고가 붙음
