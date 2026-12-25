@@ -4,11 +4,54 @@
   gap: 22px;
 }
 
+.resultsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
 /* need 를 다 못 채웠을 때의 흐린 안내 한 줄 */
 .shortfall {
   color: var(--text-muted);
   font-size: 14px;
   line-height: 1.5;
+  margin: 0;
+}
+
+.topRecommendAgainBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  margin-left: auto;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-btn);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.topRecommendAgainBtn:hover:not(:disabled) {
+  background: rgba(245, 216, 174, 0.08);
+  border-color: var(--accent-cream);
+  color: var(--accent-cream);
+}
+
+.topRecommendAgainBtn:focus-visible {
+  outline: 2px solid var(--accent-steam);
+  outline-offset: 2px;
+}
+
+.topRecommendAgainBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 /* 두 칸 배치 안쪽 폭에서도 카드가 두 열로 놓이도록 최소 폭을 240px 로 둠 */
@@ -45,7 +88,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .recommendAgainBtn {
+  .recommendAgainBtn,
+  .topRecommendAgainBtn {
     transition: none;
   }
 }

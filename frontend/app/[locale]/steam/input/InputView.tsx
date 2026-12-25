@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import WorkshopIntro from "@/components/WorkshopIntro";
 import GlassPanel from "@/components/ui/GlassPanel";
 import RecommendResults, { type ReviewDisplayOptions } from "@/components/RecommendResults";
+import MinReviewControl from "@/components/MinReviewControl";
 import { useT } from "@/lib/i18n/useT";
 import { recommendInput } from "@/lib/api";
 import { mergeShownAppids, toExcludeAppids } from "@/lib/reroll";
@@ -125,17 +126,13 @@ export default function InputView({ initialQuery }: { initialQuery: string }) {
 
             <div className={styles.controls}>
               <h3 className={styles.controlsTitle}>{t("common.options")}</h3>
-              <div className={styles.controlItem}>
-                <label htmlFor="input-review">{t("common.reviewCount")}</label>
-                <input
-                  type="number"
-                  id="input-review"
-                  min={0}
-                  max={100000}
-                  value={review}
-                  onChange={(e) => setReview(Number(e.target.value))}
-                />
-              </div>
+              <MinReviewControl
+                id="input-review"
+                label={t("common.reviewCount")}
+                value={review}
+                onChange={setReview}
+                className={styles.controlItem}
+              />
               <div className={styles.controlItem}>
                 <label htmlFor="input-korean">{t("common.koreanSupportOnly")}</label>
                 <input
@@ -162,7 +159,7 @@ export default function InputView({ initialQuery }: { initialQuery: string }) {
             </button>
           </GlassPanel>
 
-          <GlassPanel as="section" ref={resultPanelRef} className={styles.resultPanel}>
+          <GlassPanel as="section" ref={resultPanelRef} className={styles.resultPanel} aria-busy={loading}>
             <div className={styles.resultHeader}>
               <h2 className={styles.resultTitle}>{t("input.resultTitle")}</h2>
               <p className={styles.resultSubtitle}>{t("input.resultSubtitle")}</p>

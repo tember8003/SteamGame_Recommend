@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import WorkshopIntro from "@/components/WorkshopIntro";
 import GlassPanel from "@/components/ui/GlassPanel";
 import MatchResults from "@/components/MatchResults";
+import MinReviewControl from "@/components/MinReviewControl";
 import { type ReviewDisplayOptions } from "@/components/ReviewPanel";
 import { useT } from "@/lib/i18n/useT";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
@@ -163,17 +164,13 @@ export default function MatchView({ initialQuery }: { initialQuery: string }) {
                   onChange={(e) => setPlayers(e.target.value)}
                 />
               </div>
-              <div className={styles.controlItem}>
-                <label htmlFor="match-review">{t("match.minReviews")}</label>
-                <input
-                  type="number"
-                  id="match-review"
-                  min={0}
-                  max={100000}
-                  value={review}
-                  onChange={(e) => setReview(Number(e.target.value))}
-                />
-              </div>
+              <MinReviewControl
+                id="match-review"
+                label={t("match.minReviews")}
+                value={review}
+                onChange={setReview}
+                className={styles.controlItem}
+              />
               <div className={styles.controlItem}>
                 <label htmlFor="match-korean">{t("match.koreanOnly")}</label>
                 <input
@@ -227,7 +224,7 @@ export default function MatchView({ initialQuery }: { initialQuery: string }) {
             </button>
           </GlassPanel>
 
-          <GlassPanel as="section" ref={resultPanelRef} className={styles.resultPanel}>
+          <GlassPanel as="section" ref={resultPanelRef} className={styles.resultPanel} aria-busy={loading}>
             <div className={styles.resultHeader}>
               <h2 className={styles.resultTitle}>{t("match.resultTitle")}</h2>
               <p className={styles.resultSubtitle}>{t("match.resultSubtitle")}</p>

@@ -119,7 +119,7 @@ describe("MatchPage", () => {
     // 첫 검색은 제외 없이 나감
     expect(vi.mocked(recommendMatch).mock.calls[0][0].excludeAppids).toBeUndefined();
 
-    fireEvent.click(screen.getByRole("button", { name: /recommend again/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /recommend again/i })[0]);
     await waitFor(() => expect(recommendMatch).toHaveBeenCalledTimes(2));
 
     // 다시추천은 방금 본 appid 1 을 제외 집합으로 실어 보냄

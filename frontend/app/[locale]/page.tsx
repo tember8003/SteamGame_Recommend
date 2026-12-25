@@ -9,6 +9,7 @@ import { localeHref } from '@/lib/i18n/routing';
 import { useT } from '@/lib/i18n/useT';
 import { recommendMatch, recommendRandom } from '@/lib/api';
 import { currencyFor } from '@/lib/price';
+import { mergeShownAppids, toExcludeAppids } from '@/lib/reroll';
 import { storefrontGames } from '@/lib/storefront';
 import { recordTasteEvent } from '@/lib/taste/api';
 import type { MatchExplanation, SteamApp } from '@/lib/types';
@@ -28,6 +29,8 @@ export default function Home() {
   const [shortfall, setShortfall] = useState(false);
   const requestId = useRef(0);
   const lastReroll = useRef(false);
+  // 직전 6개만 빼면 같은 게임이 곧 다시 나오므로 지금까지 본 게임 appid 를 누적해 둔다
+  const shownAppids = useRef<number[]>(storefrontGames.map(game => game.appid));
   const loading = status === 'loading';
   async function load(next: Filters, reroll = false) {
     lastReroll.current = reroll;
@@ -36,19 +39,22 @@ export default function Home() {
     setStatus('loading');
     try {
       const filtered = next.sale || next.deck || next.gem || next.budget !== '';
+      const excludeAppids = reroll ? toExcludeAppids(shownAppids.current) : undefined;
       if (filtered) {
         const currency = currencyFor(locale);
         const data = await recommendMatch({ rawText: '', review: 100, currency,
           onSale: next.sale, deckOk: next.deck, hiddenGem: next.gem,
           budgetKrw: currency === 'KRW' && next.budget ? Number(next.budget) : null,
           budgetUsd: currency === 'USD' && next.budget ? Number(next.budget) : null,
-          excludeAppids: reroll ? games.map(game => game.appid) : undefined,
+          excludeAppids,
         });
         if (requestId.current !== id) return;
+        shownAppids.current = mergeShownAppids(reroll ? shownAppids.current : [], data.games);
         setGames(data.games); setExplanations(data.explanations); setTags([]); setShortfall(data.shortfall);
       } else {
-        const data = await recommendRandom([], { review: 100, excludeAppids: reroll ? games.map(game => game.appid) : undefined });
+        const data = await recommendRandom([], { review: 100, excludeAppids });
         if (requestId.current !== id) return;
+        shownAppids.current = mergeShownAppids(reroll ? shownAppids.current : [], data.recommendedGame);
         setGames(data.recommendedGame); setTags(data.usedTags); setExplanations([]); setShortfall(false);
       }
       setFromApi(true); setStatus('idle');

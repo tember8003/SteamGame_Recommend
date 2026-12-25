@@ -196,15 +196,37 @@ export default function GameCard({
         ) : null}
 
         {discovery ? (
-          <details className={styles.details}>
-            <summary>{t('storefront.cardExploreThisGame')} <span aria-hidden="true">＋</span></summary>
-            <div className={styles.drawer}>
-              {game.shortDescription && <p>{game.shortDescription}</p>}
-              {compact && reasonTexts.length > 0 && <ul className={styles.reasonChips}>{reasonTexts.map((text, i) => <li key={i} className={styles.reasonChip}>{text}</li>)}</ul>}
-              <Link className={styles.similarLink} href={localeHref(locale, '/steam/similar') + '?q=' + encodeURIComponent(game.name)} onClick={() => recordTasteEvent('FEATURE_SELECT', 'SIMILAR')}>{t('storefront.cardFindSimilarGames')} →</Link>
-              {game.steamStore && <a href={game.steamStore} target="_blank" rel="noopener noreferrer" className={styles.storeLink} onClick={sendClick}>{t('gameCard.viewOnSteam')} ↗</a>}
-            </div>
-          </details>
+          // 모바일과 키보드에서도 한 번에 상점으로 이동할 수 있도록 Steam 링크를 details 바깥에 직접 둔다
+          <div className={styles.discoveryFooter}>
+            {game.steamStore ? (
+              <a
+                href={game.steamStore}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={styles.discoveryStoreLink}
+                onClick={sendClick}
+              >
+                <svg
+                  className={styles.storeIcon}
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d={siSteam.path} />
+                </svg>
+                {t("gameCard.viewOnSteam")}
+                <span aria-hidden="true">↗</span>
+              </a>
+            ) : null}
+            <details className={styles.details}>
+              <summary>{t('storefront.cardExploreThisGame')} <span aria-hidden="true">＋</span></summary>
+              <div className={styles.drawer}>
+                {game.shortDescription && <p>{game.shortDescription}</p>}
+                {compact && reasonTexts.length > 0 && <ul className={styles.reasonChips}>{reasonTexts.map((text, i) => <li key={i} className={styles.reasonChip}>{text}</li>)}</ul>}
+                <Link className={styles.similarLink} href={localeHref(locale, '/steam/similar') + '?q=' + encodeURIComponent(game.name)} onClick={() => recordTasteEvent('FEATURE_SELECT', 'SIMILAR')}>{t('storefront.cardFindSimilarGames')} →</Link>
+              </div>
+            </details>
+          </div>
         ) : null}
         {!discovery && game.steamStore ? (
           <a
