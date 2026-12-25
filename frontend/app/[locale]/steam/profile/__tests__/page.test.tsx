@@ -9,9 +9,13 @@ vi.mock("@/lib/api", () => ({
 vi.mock("@/lib/feedback", () => ({
   sgrFeedback: vi.fn(),
 }));
+vi.mock("@/lib/scrollToResults", () => ({
+  scrollToResultsIfBelow: vi.fn(),
+}));
 
 import { recommendProfile } from "@/lib/api";
 import { sgrFeedback } from "@/lib/feedback";
+import { scrollToResultsIfBelow } from "@/lib/scrollToResults";
 import type { RecommendationResult } from "@/lib/types";
 import ProfileRecommendPage from "../page";
 
@@ -72,5 +76,19 @@ describe("ProfileRecommendPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Get Recommendations" }));
 
     expect(recommendProfile).not.toHaveBeenCalled();
+  });
+
+  it("추천 결과가 도착하면 결과 패널로 스크롤 복귀를 호출한다", async () => {
+    vi.mocked(recommendProfile).mockResolvedValue(RESULT);
+
+    render(<ProfileRecommendPage />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Steam ID" }), {
+      target: { value: "76561198000000000" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Get Recommendations" }));
+    await screen.findByText("Portal");
+
+    expect(scrollToResultsIfBelow).toHaveBeenCalledTimes(1);
+    expect(scrollToResultsIfBelow).toHaveBeenCalledWith(expect.any(HTMLElement));
   });
 });

@@ -9,9 +9,13 @@ vi.mock("@/lib/api", () => ({
 vi.mock("@/lib/feedback", () => ({
   sgrFeedback: vi.fn(),
 }));
+vi.mock("@/lib/scrollToResults", () => ({
+  scrollToResultsIfBelow: vi.fn(),
+}));
 
 import { recommendRecent } from "@/lib/api";
 import { sgrFeedback } from "@/lib/feedback";
+import { scrollToResultsIfBelow } from "@/lib/scrollToResults";
 import type { RecommendationResult } from "@/lib/types";
 import RecentRecommendPage from "../page";
 
@@ -57,5 +61,40 @@ describe("RecentRecommendPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Get Recommendations" }));
 
     expect(recommendRecent).not.toHaveBeenCalled();
+  });
+
+  it("추천 결과가 도착하면 결과 패널로 스크롤 복귀를 호출한다", async () => {
+    vi.mocked(recommendRecent).mockResolvedValue(RESULT);
+
+    render(<RecentRecommendPage />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Steam ID" }), {
+      target: { value: "76561198000000001" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Get Recommendations" }));
+    await screen.findByText("Portal 2");
+
+    expect(scrollToResultsIfBelow).toHaveBeenCalledTimes(1);
+    expect(scrollToResultsIfBelow).toHaveBeenCalledWith(expect.any(HTMLElement));
+  });
+
+  it("로딩 중에는 전체 화면 오버레이를 띄우지 않고 버튼 비활성화와 결과 패널 aria-busy 로 표시한다", async () => {
+    let resolveReq: (v: RecommendationResult) => void = () => {};
+    vi.mocked(recommendRecent).mockImplementation(
+      () => new Promise((resolve) => { resolveReq = resolve; })
+    );
+
+    const { container } = render(<RecentRecommendPage />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Steam ID" }), {
+      target: { value: "76561198000000001" },
+    });
+    const submitBtn = screen.getByRole("button", { name: "Get Recommendations" });
+    fireEvent.click(submitBtn);
+
+    expect(submitBtn).toBeDisabled();
+    expect(screen.queryByText("Please wait a moment")).not.toBeInTheDocument();
+    expect(container.querySelector('section[aria-busy="true"]')).not.toBeNull();
+
+    resolveReq(RESULT);
+    await waitFor(() => expect(submitBtn).not.toBeDisabled());
   });
 });

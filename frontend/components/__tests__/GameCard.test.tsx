@@ -118,6 +118,23 @@ describe("GameCard", () => {
     expect(sgrFeedback).toHaveBeenCalledWith(game.appid, "CLICK", "INPUT", 0, undefined);
     expect(notPrevented).toBe(true);
   });
+
+  it("discovery 카드에서는 Steam 상점 링크를 details 바깥에 직접 한 번만 노출하고 CLICK 피드백을 보낸다", () => {
+    const game: SteamApp = { ...BASE_GAME, steamStore: "https://store.steampowered.com/app/400" };
+    const { container } = render(
+      <GameCard game={game} discovery feedback={{ context: "SIMILAR", rank: 2 }} />
+    );
+
+    const storeLinks = screen.getAllByRole("link", { name: /view on steam/i });
+    expect(storeLinks).toHaveLength(1);
+    const details = container.querySelector("details");
+    expect(details).not.toBeNull();
+    // 상점 링크는 details 안쪽에 숨기지 않고 바깥에 직접 노출한다
+    expect(details?.contains(storeLinks[0])).toBe(false);
+
+    fireEvent.click(storeLinks[0]);
+    expect(sgrFeedback).toHaveBeenCalledWith(game.appid, "CLICK", "SIMILAR", 2, undefined);
+  });
 });
 
 const EXPLANATION: MatchExplanation = {

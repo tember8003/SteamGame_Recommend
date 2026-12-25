@@ -4,19 +4,67 @@
   gap: 22px;
 }
 
-/* 사용된 태그 칩 */
+/* 사용된 태그 칩과 상단 다시 추천 헤더 */
 .usedTags {
   background: var(--glass-fill);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-btn);
-  padding: 16px 18px;
+  padding: 14px 16px;
+}
+
+.resultsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.resultsHeaderEnd {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .usedTags h4 {
   color: var(--accent-steam);
   font-size: 0.9rem;
   font-weight: 700;
-  margin-bottom: 10px;
+  margin: 0;
+}
+
+.topRecommendAgainBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  margin-left: auto;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-btn);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.topRecommendAgainBtn:hover:not(:disabled) {
+  background: rgba(245, 216, 174, 0.08);
+  border-color: var(--accent-cream);
+  color: var(--accent-cream);
+}
+
+.topRecommendAgainBtn:focus-visible {
+  outline: 2px solid var(--accent-steam);
+  outline-offset: 2px;
+}
+
+.topRecommendAgainBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .tagList {
@@ -69,7 +117,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .recommendAgainBtn {
+  .recommendAgainBtn,
+  .topRecommendAgainBtn {
     transition: none;
   }
 }

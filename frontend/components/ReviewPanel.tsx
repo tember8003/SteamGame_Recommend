@@ -63,6 +63,9 @@ export default function ReviewPanel({ review, options }: { review: ReviewRespons
   const positiveReview = stripSteamMarkup(review?.positiveReview ?? "");
   const negativeReview = stripSteamMarkup(review?.negativeReview ?? "");
 
+  // 새 추천 결과가 들어오면 펼쳐 둔 유저 리뷰 details 를 다시 접힌 상태로 되돌리기 위한 키다
+  const reviewTextKey = `${positiveReview}\0${negativeReview}`;
+
   return (
     <div className={styles.reviewSection}>
       {header}
@@ -83,10 +86,17 @@ export default function ReviewPanel({ review, options }: { review: ReviewRespons
       </div>
 
       {options.showReviewText && (positiveReview || negativeReview) ? (
-        <div className={styles.reviewTexts}>
-          {positiveReview ? <ReviewText label={t("review.positiveReview")} tone="positive" text={positiveReview} /> : null}
-          {negativeReview ? <ReviewText label={t("review.negativeReview")} tone="negative" text={negativeReview} /> : null}
-        </div>
+        // random 과 recent 의 긴 리뷰 원문이 카드 목록을 길게 늘이지 않도록 기본적으로 접어 둔다
+        <details key={reviewTextKey} className={styles.reviewDetails}>
+          <summary className={styles.reviewDetailsSummary}>
+            <span>{t("review.viewUserReviews")}</span>
+            <span className={styles.reviewDetailsChevron} aria-hidden="true">＋</span>
+          </summary>
+          <div className={styles.reviewTexts}>
+            {positiveReview ? <ReviewText label={t("review.positiveReview")} tone="positive" text={positiveReview} /> : null}
+            {negativeReview ? <ReviewText label={t("review.negativeReview")} tone="negative" text={negativeReview} /> : null}
+          </div>
+        </details>
       ) : null}
     </div>
   );

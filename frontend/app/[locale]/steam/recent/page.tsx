@@ -1,14 +1,16 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import SteamIdGuide from "@/components/SteamIdGuide";
 import { normalizeSteamId } from "@/lib/steamId";
 import WorkshopIntro from "@/components/WorkshopIntro";
 import GlassPanel from "@/components/ui/GlassPanel";
 import RecommendResults, { type ReviewDisplayOptions } from "@/components/RecommendResults";
+import MinReviewControl from "@/components/MinReviewControl";
 import { useT } from "@/lib/i18n/useT";
 import { recommendRecent } from "@/lib/api";
 import { mergeShownAppids, toExcludeAppids } from "@/lib/reroll";
+import { scrollToResultsIfBelow } from "@/lib/scrollToResults";
 import type { RecommendationResult } from "@/lib/types";
 import styles from "./page.module.css";
 
@@ -42,6 +44,13 @@ export default function RecentRecommendPage() {
   const [queriedSteamId, setQueriedSteamId] = useState("");
 
   const steamIdRef = useRef<HTMLInputElement>(null);
+  const resultPanelRef = useRef<HTMLElement>(null);
+
+  // 결과 패널이 화면 아래에 있거나 하단 다시 추천으로 머리가 위로 올라갔을 때 결과 머리로 이동한다
+  useEffect(() => {
+    if (!result) return;
+    scrollToResultsIfBelow(resultPanelRef.current);
+  }, [result]);
 
   // isFresh 가 true 면 새 검색(이전에 나온 게임을 제외하지 않음), false 면 다시추천(누적된 appid 를 제외함)
   async function runRecommend(isFresh: boolean) {
@@ -91,16 +100,6 @@ export default function RecentRecommendPage() {
 
   return (
     <div className={styles.page}>
-
-
-      {loading ? (
-        <div className={styles.overlay}>
-          <div className={styles.overlaySpinner} aria-hidden="true" />
-          <h3>{t("recent.overlayTitle")}</h3>
-          <p>{t("common.pleaseWait")}</p>
-        </div>
-      ) : null}
-
       <main className={styles.main}>
         <WorkshopIntro place="archive" title={t("recent.title")} subtitle={t("recent.subtitle")} />
 
@@ -133,17 +132,13 @@ export default function RecentRecommendPage() {
             </GlassPanel>
 
             <GlassPanel as="div" className={styles.controlsPanel}>
-              <div className={styles.controlItem}>
-                <label htmlFor="recent-review">{t("common.minReviews")}</label>
-                <input
-                  type="number"
-                  id="recent-review"
-                  min={0}
-                  max={100000}
-                  value={review}
-                  onChange={(e) => setReview(Number(e.target.value))}
-                />
-              </div>
+              <MinReviewControl
+                id="recent-review"
+                label={t("common.minReviews")}
+                value={review}
+                onChange={setReview}
+                className={styles.controlItem}
+              />
               <div className={styles.controlItem}>
                 <label htmlFor="recent-korean">{t("common.koreanOnly")}</label>
                 <input
@@ -170,7 +165,7 @@ export default function RecentRecommendPage() {
             </GlassPanel>
           </div>
 
-          <GlassPanel as="section" className={styles.resultPanel}>
+          <GlassPanel as="section" ref={resultPanelRef} className={styles.resultPanel} aria-busy={loading}>
             <h2 className={styles.resultTitle}>{t("recent.resultTitle")}</h2>
 
             {status === "error" ? (

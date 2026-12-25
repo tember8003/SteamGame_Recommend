@@ -164,7 +164,7 @@ describe("SimilarRecommendPage 자동완성 경합", () => {
     fireEvent.click(screen.getByRole("button", { name: "추천 받기" }));
     await waitFor(() => expect(screen.getByText("덜 알려진 인디")).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole("button", { name: "다시 추천" }));
+    fireEvent.click(screen.getAllByRole("button", { name: /다시 추천/ })[0]);
     await waitFor(() => expect(screen.getByText("Next Main")).toBeInTheDocument());
 
     expect(recommendSimilar).toHaveBeenCalledTimes(2);
@@ -173,5 +173,23 @@ describe("SimilarRecommendPage 자동완성 경합", () => {
     );
     expect(screen.queryByText("덜 알려진 인디")).not.toBeInTheDocument();
     expect(screen.getByText("Next Main")).toBeInTheDocument();
+  });
+
+  it("로딩 중에는 전체 화면 오버레이를 띄우지 않고 버튼 비활성화와 결과 패널 aria-busy 로 표시한다", async () => {
+    let resolveReq: (v: { usedTags: string[]; recommendedGame: []; review: [] }) => void = () => {};
+    vi.mocked(recommendSimilar).mockImplementation(
+      () => new Promise((resolve) => { resolveReq = resolve; })
+    );
+
+    const { container } = render(<SimilarRecommendPage initialQuery="Hades" />);
+    const submitBtn = screen.getByRole("button", { name: "Get Recommendations" });
+    fireEvent.click(submitBtn);
+
+    expect(submitBtn).toBeDisabled();
+    expect(screen.queryByText("Please wait a moment")).not.toBeInTheDocument();
+    expect(container.querySelector('section[aria-busy="true"]')).not.toBeNull();
+
+    resolveReq({ usedTags: [], recommendedGame: [], review: [] });
+    await waitFor(() => expect(submitBtn).not.toBeDisabled());
   });
 });

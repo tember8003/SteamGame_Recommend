@@ -60,4 +60,35 @@ describe('홈 게임 진열', () => {
     fireEvent.click(screen.getByRole('button', { name: /다른 게임 보기/ }));
     expect(await screen.findByText('조건에 맞는 게임이 없어요')).toBeVisible();
   });
+
+  it('다른 게임 보기를 여러 번 누르면 직전 6개만이 아니라 지금까지 본 게임을 누적해 제외한다', async () => {
+    vi.mocked(recommendRandom)
+      .mockResolvedValueOnce({
+        recommendedGame: [
+          { appid: 9001, name: 'Batch 1 A', headerImage: '/a.jpg' },
+          { appid: 9002, name: 'Batch 1 B', headerImage: '/b.jpg' },
+        ],
+        review: [],
+        usedTags: [],
+      })
+      .mockResolvedValueOnce({
+        recommendedGame: [{ appid: 9003, name: 'Batch 2 A', headerImage: '/c.jpg' }],
+        review: [],
+        usedTags: [],
+      });
+
+    render(<LocaleProvider locale="ko"><Home /></LocaleProvider>);
+    fireEvent.click(screen.getByRole('button', { name: /다른 게임 보기/ }));
+    expect(await screen.findByRole('heading', { name: 'Batch 1 A' })).toBeVisible();
+
+    const firstExcluded = vi.mocked(recommendRandom).mock.calls[0][1].excludeAppids ?? [];
+    expect(firstExcluded.length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /다른 게임 보기/ }));
+    expect(await screen.findByRole('heading', { name: 'Batch 2 A' })).toBeVisible();
+
+    const secondExcluded = vi.mocked(recommendRandom).mock.calls[1][1].excludeAppids ?? [];
+    // 첫 진열 게임과 첫 번째 다른 게임 보기 결과(9001, 9002)가 모두 누적 제외되어야 한다
+    expect(secondExcluded).toEqual(expect.arrayContaining([...firstExcluded, 9001, 9002]));
+  });
 });

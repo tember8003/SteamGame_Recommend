@@ -1,14 +1,16 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import SteamIdGuide from "@/components/SteamIdGuide";
 import { normalizeSteamId } from "@/lib/steamId";
 import WorkshopIntro from "@/components/WorkshopIntro";
 import GlassPanel from "@/components/ui/GlassPanel";
 import RecommendResults, { type ReviewDisplayOptions } from "@/components/RecommendResults";
+import MinReviewControl from "@/components/MinReviewControl";
 import { useT } from "@/lib/i18n/useT";
 import { recommendProfile } from "@/lib/api";
 import { mergeShownAppids, toExcludeAppids } from "@/lib/reroll";
+import { scrollToResultsIfBelow } from "@/lib/scrollToResults";
 import type { RecommendationResult } from "@/lib/types";
 import styles from "./page.module.css";
 
@@ -42,6 +44,13 @@ export default function ProfileRecommendPage() {
   const [queriedSteamId, setQueriedSteamId] = useState("");
 
   const steamIdRef = useRef<HTMLInputElement>(null);
+  const resultPanelRef = useRef<HTMLElement>(null);
+
+  // 결과 패널이 화면 아래에 있거나 하단 다시 추천으로 머리가 위로 올라갔을 때 결과 머리로 이동한다
+  useEffect(() => {
+    if (!result) return;
+    scrollToResultsIfBelow(resultPanelRef.current);
+  }, [result]);
 
   // isFresh 가 true 면 새 검색(이전에 나온 게임을 제외하지 않음), false 면 다시추천(누적된 appid 를 제외함)
   async function runRecommend(isFresh: boolean) {
@@ -129,17 +138,13 @@ export default function ProfileRecommendPage() {
 
             <div className={styles.controls}>
               <h3 className={styles.controlsTitle}>{t("common.options")}</h3>
-              <div className={styles.controlItem}>
-                <label htmlFor="profile-review">{t("common.reviewCount")}</label>
-                <input
-                  type="number"
-                  id="profile-review"
-                  min={0}
-                  max={100000}
-                  value={review}
-                  onChange={(e) => setReview(Number(e.target.value))}
-                />
-              </div>
+              <MinReviewControl
+                id="profile-review"
+                label={t("common.reviewCount")}
+                value={review}
+                onChange={setReview}
+                className={styles.controlItem}
+              />
               <div className={styles.controlItem}>
                 <label htmlFor="profile-korean">{t("common.koreanSupportOnly")}</label>
                 <input
@@ -166,7 +171,7 @@ export default function ProfileRecommendPage() {
             </button>
           </GlassPanel>
 
-          <GlassPanel as="section" className={styles.resultPanel} aria-busy={loading} aria-live="polite">
+          <GlassPanel as="section" ref={resultPanelRef} className={styles.resultPanel} aria-busy={loading} aria-live="polite">
             <div className={styles.resultHeader}>
               <h2 className={styles.resultTitle}>{t("profile.resultTitle")}</h2>
               <p className={styles.resultSubtitle}>{t("profile.resultSubtitle")}</p>

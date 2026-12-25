@@ -27,9 +27,20 @@ export default function MatchResults({
   const t = useT();
   return (
     <div className={styles.results}>
-      {shortfall ? (
-        <p className={styles.shortfall}>{t("results.shortfall")}</p>
-      ) : null}
+      {/* 홈 화면의 '다른 게임 보기' 위치와 맞춰 결과 헤더 오른쪽에도 다시 추천 버튼을 둔다 */}
+      <div className={styles.resultsHeader}>
+        {shortfall ? (
+          <p className={styles.shortfall}>{t("results.shortfall")}</p>
+        ) : null}
+        <button
+          type="button"
+          className={styles.topRecommendAgainBtn}
+          onClick={onRecommendAgain}
+          disabled={recommendAgainDisabled}
+        >
+          {t("common.recommendAgain")} <span aria-hidden="true">↻</span>
+        </button>
+      </div>
 
       <div className={styles.grid}>
         {games.map((game, index) => (

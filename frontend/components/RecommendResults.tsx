@@ -38,11 +38,26 @@ export default function RecommendResults({
   // 라벨을 안 넘기면 공통 문구로 떨어짐, 화면별로 다른 라벨은 호출부가 t 로 넘김
   const tagsLabel = usedTagsLabel ?? t("common.usedTags");
   const againLabel = recommendAgainLabel ?? t("common.recommendAgain");
+  const topAgainButton = (
+    <button
+      type="button"
+      className={styles.topRecommendAgainBtn}
+      onClick={onRecommendAgain}
+      disabled={recommendAgainDisabled}
+    >
+      {againLabel} <span aria-hidden="true">↻</span>
+    </button>
+  );
+
   return (
     <div className={styles.results}>
       {usedTags.length > 0 ? (
         <div className={styles.usedTags}>
-          <h4>{tagsLabel}</h4>
+          {/* 홈 화면의 '다른 게임 보기' 위치와 맞춰 결과 헤더 오른쪽에도 다시 추천 버튼을 둔다 */}
+          <div className={styles.resultsHeader}>
+            <h4>{tagsLabel}</h4>
+            {topAgainButton}
+          </div>
           <div className={styles.tagList}>
             {usedTags.map((tag) => (
               <span key={tag} className={styles.tag}>
@@ -51,7 +66,9 @@ export default function RecommendResults({
             ))}
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className={styles.resultsHeaderEnd}>{topAgainButton}</div>
+      )}
 
       <div className={styles.grid}>
         {games.map((game, index) => (

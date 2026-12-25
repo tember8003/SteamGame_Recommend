@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import ReviewPanel from "../ReviewPanel";
+import { LocaleProvider } from "@/lib/i18n/LocaleProvider";
 import { en } from "@/lib/i18n/messages/en";
+import { ko } from "@/lib/i18n/messages/ko";
 
 afterEach(() => {
   cleanup();
@@ -53,5 +55,51 @@ describe("ReviewPanel", () => {
     );
     expect(screen.queryByText(en.review.positiveReview)).not.toBeInTheDocument();
     expect(screen.getByText("too short")).toBeInTheDocument();
+  });
+
+  it("showReviewText 가 true 일 때 리뷰 원문을 native details 로 기본 접어 두고, 새 리뷰가 오면 다시 접힌다", () => {
+    const { container, rerender } = render(
+      <LocaleProvider locale="ko">
+        <ReviewPanel
+          review={{ positiveRating: 95, positiveReview: "아주 재미있는 게임", negativeReview: "조금 짧음" }}
+          options={TEXT_OPTS}
+        />
+      </LocaleProvider>
+    );
+
+    const details = container.querySelector("details") as HTMLDetailsElement | null;
+    expect(details).not.toBeNull();
+    expect(details?.open).toBe(false);
+    expect(screen.getByText(ko.review.viewUserReviews)).toBeInTheDocument();
+
+    // 사용자가 details 를 펼친 상태에서 새 추천 결과가 오면 다시 접힌 상태로 돌아와야 한다
+    if (details) {
+      details.open = true;
+      fireEvent(details, new Event("toggle"));
+    }
+    expect(details?.open).toBe(true);
+
+    rerender(
+      <LocaleProvider locale="ko">
+        <ReviewPanel
+          review={{ positiveRating: 88, positiveReview: "다른 게임의 긍정 리뷰", negativeReview: "다른 단점" }}
+          options={TEXT_OPTS}
+        />
+      </LocaleProvider>
+    );
+
+    const nextDetails = container.querySelector("details") as HTMLDetailsElement | null;
+    expect(nextDetails).not.toBeNull();
+    expect(nextDetails?.open).toBe(false);
+  });
+
+  it("표시할 리뷰 원문이 없으면 details 토글도 그리지 않는다", () => {
+    const { container } = render(
+      <ReviewPanel
+        review={{ positiveRating: 90, positiveReview: "[img]https://a.example/x.png[/img]" }}
+        options={TEXT_OPTS}
+      />
+    );
+    expect(container.querySelector("details")).toBeNull();
   });
 });

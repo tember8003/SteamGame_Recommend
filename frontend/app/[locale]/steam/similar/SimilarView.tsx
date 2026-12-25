@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import WorkshopIntro from "@/components/WorkshopIntro";
 import GlassPanel from "@/components/ui/GlassPanel";
 import RecommendResults, { type ReviewDisplayOptions } from "@/components/RecommendResults";
+import MinReviewControl from "@/components/MinReviewControl";
 import IndieSlot from "@/components/IndieSlot";
 import { useT } from "@/lib/i18n/useT";
 import { gamesSearch, recommendSimilar } from "@/lib/api";
@@ -184,16 +185,6 @@ export default function SimilarRecommendPage({ initialQuery = "" }: { initialQue
 
   return (
     <div className={styles.page}>
-
-
-      {loading ? (
-        <div className={styles.overlay}>
-          <div className={styles.overlaySpinner} aria-hidden="true" />
-          <h3>{t("similar.overlayTitle")}</h3>
-          <p>{t("common.pleaseWait")}</p>
-        </div>
-      ) : null}
-
       <main className={styles.main}>
         <WorkshopIntro place="explorer" title={t("similar.title")} subtitle={t("similar.subtitle")} />
 
@@ -237,17 +228,13 @@ export default function SimilarRecommendPage({ initialQuery = "" }: { initialQue
             </GlassPanel>
 
             <GlassPanel as="div" className={styles.controlsPanel}>
-              <div className={styles.controlItem}>
-                <label htmlFor="similar-review">{t("common.minReviews")}</label>
-                <input
-                  type="number"
-                  id="similar-review"
-                  min={0}
-                  max={100000}
-                  value={review}
-                  onChange={(e) => setReview(Number(e.target.value))}
-                />
-              </div>
+              <MinReviewControl
+                id="similar-review"
+                label={t("common.minReviews")}
+                value={review}
+                onChange={setReview}
+                className={styles.controlItem}
+              />
               <div className={styles.controlItem}>
                 <label htmlFor="similar-korean">{t("common.koreanOnly")}</label>
                 <input
@@ -274,7 +261,7 @@ export default function SimilarRecommendPage({ initialQuery = "" }: { initialQue
             </GlassPanel>
           </div>
 
-          <GlassPanel as="section" ref={resultPanelRef} className={styles.resultPanel}>
+          <GlassPanel as="section" ref={resultPanelRef} className={styles.resultPanel} aria-busy={loading}>
             <h2 className={styles.resultTitle}>{t("similar.resultTitle")}</h2>
 
             {status === "error" ? (

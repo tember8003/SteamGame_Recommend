@@ -55,7 +55,7 @@ describe("MatchResults", () => {
     expect(screen.getByText(/could not fill every pick/i)).toBeInTheDocument();
   });
 
-  it("다시추천 버튼이 콜백을 부른다", () => {
+  it("상단과 하단 다시추천 버튼이 모두 콜백을 부른다", () => {
     const onAgain = vi.fn();
     render(
       <MatchResults
@@ -67,7 +67,10 @@ describe("MatchResults", () => {
         onRecommendAgain={onAgain}
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: /recommend again/i }));
-    expect(onAgain).toHaveBeenCalledTimes(1);
+    const buttons = screen.getAllByRole("button", { name: /recommend again/i });
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(buttons[0]);
+    fireEvent.click(buttons[1]);
+    expect(onAgain).toHaveBeenCalledTimes(2);
   });
 });

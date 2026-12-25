@@ -157,6 +157,12 @@
 .resultPanel {
   padding: 24px;
   min-height: 420px;
+  scroll-margin-top: 16px;
+  transition: opacity 0.2s ease;
+}
+
+.resultPanel[aria-busy="true"] {
+  opacity: 0.55;
 }
 
 .resultHeader {
@@ -209,7 +215,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .submitBtn,
-  .spinner {
+  .spinner,
+  .resultPanel {
     transition: none;
     animation: none;
   }

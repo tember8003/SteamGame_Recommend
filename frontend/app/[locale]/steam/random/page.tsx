@@ -1,13 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import WorkshopIntro from "@/components/WorkshopIntro";
 import GlassPanel from "@/components/ui/GlassPanel";
 import RecommendResults, { type ReviewDisplayOptions } from "@/components/RecommendResults";
+import MinReviewControl from "@/components/MinReviewControl";
 import { useT } from "@/lib/i18n/useT";
 import { recommendRandom } from "@/lib/api";
 import { mergeShownAppids, toExcludeAppids } from "@/lib/reroll";
 import { RANDOM_TAGS } from "@/lib/randomTags";
+import { scrollToResultsIfBelow } from "@/lib/scrollToResults";
 import type { RecommendationResult } from "@/lib/types";
 import styles from "./page.module.css";
 
@@ -45,6 +47,13 @@ export default function RandomRecommendPage() {
   const [result, setResult] = useState<RecommendationResult | null>(null);
   const [shownAppids, setShownAppids] = useState<number[]>([]);
   const [status, setStatus] = useState<Status>("idle");
+  const resultPanelRef = useRef<HTMLElement>(null);
+
+  // 결과 패널이 화면 아래에 있거나 하단 다시 추천으로 머리가 위로 올라갔을 때 결과 머리로 이동한다
+  useEffect(() => {
+    if (!result) return;
+    scrollToResultsIfBelow(resultPanelRef.current);
+  }, [result]);
 
   const filteredTags = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -52,8 +61,24 @@ export default function RandomRecommendPage() {
     return RANDOM_TAGS.filter((tag) => tag.toLowerCase().includes(term));
   }, [searchTerm]);
 
-  function toggleTag(list: string[], setList: (v: string[]) => void, tag: string) {
-    setList(list.includes(tag) ? list.filter((t) => t !== tag) : [...list, tag]);
+  // 한쪽 탭에서 태그를 고르면 반대쪽 목록에서는 자동으로 빼서 포함과 제외 충돌을 막는다
+  function toggleTag(tag: string) {
+    if (activeTab === "include") {
+      if (selectedTags.includes(tag)) {
+        setSelectedTags((prev) => prev.filter((item) => item !== tag));
+      } else {
+        setSelectedTags((prev) => [...prev, tag]);
+        setExcludedTags((prev) => prev.filter((item) => item !== tag));
+      }
+      return;
+    }
+
+    if (excludedTags.includes(tag)) {
+      setExcludedTags((prev) => prev.filter((item) => item !== tag));
+    } else {
+      setExcludedTags((prev) => [...prev, tag]);
+      setSelectedTags((prev) => prev.filter((item) => item !== tag));
+    }
   }
 
   async function runRecommend(isFresh: boolean) {
@@ -92,21 +117,12 @@ export default function RandomRecommendPage() {
   const loading = status === "loading";
   const games = result?.recommendedGame ?? [];
   const activeList = activeTab === "include" ? selectedTags : excludedTags;
-  const setActiveList = activeTab === "include" ? setSelectedTags : setExcludedTags;
   const namePrefix = activeTab === "include" ? "tag" : "excluded";
+  const includeLabel = selectedTags.length > 0 ? `${t("random.include")} (${selectedTags.length})` : t("random.include");
+  const excludeLabel = excludedTags.length > 0 ? `${t("random.exclude")} (${excludedTags.length})` : t("random.exclude");
 
   return (
     <div className={styles.page}>
-
-
-      {loading ? (
-        <div className={styles.overlay}>
-          <div className={styles.overlaySpinner} aria-hidden="true" />
-          <h3>{t("random.overlayTitle")}</h3>
-          <p>{t("common.pleaseWait")}</p>
-        </div>
-      ) : null}
-
       <main className={styles.main}>
         <WorkshopIntro place="explorer" title={t("random.title")} subtitle={t("random.subtitle")} />
 
@@ -121,14 +137,14 @@ export default function RandomRecommendPage() {
                   className={`${styles.tabBtn} ${activeTab === "include" ? styles.tabBtnActive : ""}`}
                   onClick={() => setActiveTab("include")}
                 >
-                  {t("random.include")}
+                  {includeLabel}
                 </button>
                 <button
                   type="button"
                   className={`${styles.tabBtn} ${activeTab === "exclude" ? styles.tabBtnActive : ""}`}
                   onClick={() => setActiveTab("exclude")}
                 >
-                  {t("random.exclude")}
+                  {excludeLabel}
                 </button>
               </div>
 
@@ -153,6 +169,47 @@ export default function RandomRecommendPage() {
                 ) : null}
               </div>
 
+              {selectedTags.length > 0 || excludedTags.length > 0 ? (
+                <div className={styles.selectedBar} aria-label={t("random.selectedTagsLabel")}>
+                  <div className={styles.selectedChips}>
+                    {selectedTags.map((tag) => (
+                      <button
+                        key={`inc-${tag}`}
+                        type="button"
+                        className={`${styles.selectedChip} ${styles.selectedChipInclude}`}
+                        aria-label={t("random.removeIncludeTag", { tag })}
+                        onClick={() => setSelectedTags((prev) => prev.filter((item) => item !== tag))}
+                      >
+                        <span>+{tag}</span>
+                        <span aria-hidden="true">×</span>
+                      </button>
+                    ))}
+                    {excludedTags.map((tag) => (
+                      <button
+                        key={`exc-${tag}`}
+                        type="button"
+                        className={`${styles.selectedChip} ${styles.selectedChipExclude}`}
+                        aria-label={t("random.removeExcludeTag", { tag })}
+                        onClick={() => setExcludedTags((prev) => prev.filter((item) => item !== tag))}
+                      >
+                        <span>-{tag}</span>
+                        <span aria-hidden="true">×</span>
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.clearAllBtn}
+                    onClick={() => {
+                      setSelectedTags([]);
+                      setExcludedTags([]);
+                    }}
+                  >
+                    {t("random.clearAll")}
+                  </button>
+                </div>
+              ) : null}
+
               {filteredTags.length === 0 ? (
                 <p className={styles.noTagsFound}>{t("random.noTagsFound")}</p>
               ) : (
@@ -166,7 +223,7 @@ export default function RandomRecommendPage() {
                           type="checkbox"
                           id={id}
                           checked={checked}
-                          onChange={() => toggleTag(activeList, setActiveList, tag)}
+                          onChange={() => toggleTag(tag)}
                         />
                         <label htmlFor={id} className={styles.tagLabel}>
                           {tag}
@@ -179,17 +236,13 @@ export default function RandomRecommendPage() {
             </GlassPanel>
 
             <GlassPanel as="div" className={styles.controlsPanel}>
-              <div className={styles.controlItem}>
-                <label htmlFor="random-review">{t("common.minReviews")}</label>
-                <input
-                  type="number"
-                  id="random-review"
-                  min={0}
-                  max={100000}
-                  value={review}
-                  onChange={(e) => setReview(Number(e.target.value))}
-                />
-              </div>
+              <MinReviewControl
+                id="random-review"
+                label={t("common.minReviews")}
+                value={review}
+                onChange={setReview}
+                className={styles.controlItem}
+              />
               <div className={styles.controlItem}>
                 <label htmlFor="random-korean">{t("common.koreanOnly")}</label>
                 <input
@@ -216,7 +269,7 @@ export default function RandomRecommendPage() {
             </GlassPanel>
           </div>
 
-          <GlassPanel as="section" className={styles.resultPanel}>
+          <GlassPanel as="section" ref={resultPanelRef} className={styles.resultPanel} aria-busy={loading}>
             <h2 className={styles.resultTitle}>{t("random.resultTitle")}</h2>
 
             {status === "error" ? (
