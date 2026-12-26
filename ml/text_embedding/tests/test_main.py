@@ -187,3 +187,31 @@ def test_main_parses_cli_options(monkeypatch):
     assert code == 0
     assert captured["encoder"] == ("BAAI/bge-m3", "cuda", True)
     assert captured["config"] == Config(limit=100, chunk=64, model="bge-m3", dry_run=True)
+
+
+def test_main_uses_model_path_from_env_when_set(monkeypatch):
+    import text_embedding.db as db_mod
+    import text_embedding.encoder as enc_mod
+    import text_embedding.main as main_mod
+
+    class Conn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    seen_model = []
+
+    def fake_encoder(model_id, device, fp16):
+        seen_model.append(model_id)
+        return FakeEncoder()
+
+    monkeypatch.setenv("TEXT_EMBEDDING_MODEL", "/app/model")
+    monkeypatch.setattr(db_mod, "connect", lambda: Conn())
+    monkeypatch.setattr(db_mod, "Store", lambda conn: "store")
+    monkeypatch.setattr(enc_mod, "Encoder", fake_encoder)
+    monkeypatch.setattr(main_mod, "run", lambda store, encoder, config: 0)
+
+    assert main([]) == 0
+    assert seen_model == ["/app/model"]

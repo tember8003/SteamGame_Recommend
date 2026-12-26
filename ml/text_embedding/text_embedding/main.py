@@ -1,6 +1,7 @@
 import argparse
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import os
 import sys
 import time
 
@@ -91,7 +92,9 @@ def main(argv=None) -> int:
     import text_embedding.encoder as enc
 
     config = Config(limit=args.limit, chunk=args.chunk, model="bge-m3", dry_run=args.dry_run)
-    encoder = enc.Encoder(DEFAULT_MODEL_ID, args.device, args.fp16)
+    # 도커 이미지 안에 내려받은 로컬 모델 경로가 있으면 허브 대신 그 경로를 직접 읽는다
+    model_id = os.environ.get("TEXT_EMBEDDING_MODEL") or DEFAULT_MODEL_ID
+    encoder = enc.Encoder(model_id, args.device, args.fp16)
     with db.connect() as conn:
         return run(db.Store(conn), encoder, config)
 
