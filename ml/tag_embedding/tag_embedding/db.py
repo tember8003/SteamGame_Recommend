@@ -3,7 +3,13 @@ import os
 import numpy as np
 import psycopg
 
-EDGES_SQL = "SELECT game_id, tag_id, votes FROM game_tags"
+# 리뷰 3~49개 인디 게임이 들어와도 GNN 학습은 기존 리뷰 50개 이상 풀만 읽는다
+EDGES_SQL = (
+    "SELECT gt.game_id, gt.tag_id, gt.votes "
+    "FROM game_tags gt "
+    "JOIN games g ON g.id = gt.game_id "
+    "WHERE g.review_count >= 50"
+)
 TAG_NAMES_SQL = "SELECT id, name FROM tags"
 
 
