@@ -18,6 +18,18 @@ SELECT_TARGETS_SQL = (
     "ORDER BY g.review_count DESC NULLS LAST, g.appid ASC"
 )
 
+# cur.execute 내부에서 SQL 문자열을 이어 붙이지 않기 위해 LIMIT 포함 쿼리를 별도 상수로 둔다
+SELECT_TARGETS_LIMITED_SQL = (
+    "SELECT g.appid "
+    "FROM games g "
+    "LEFT JOIN game_text_embeddings te ON te.appid = g.appid "
+    "WHERE NOT g.non_game "
+    "AND g.review_count >= 3 "
+    "AND (te.appid IS NULL OR g.content_updated_at > te.embedded_at) "
+    "ORDER BY g.review_count DESC NULLS LAST, g.appid ASC "
+    "LIMIT %s"
+)
+
 COUNT_REMAINING_SQL = (
     "SELECT COUNT(*) "
     "FROM games g "
@@ -66,7 +78,7 @@ class Store:
     def select_targets(self, limit: int) -> list[int]:
         with self.conn.cursor() as cur:
             if limit > 0:
-                cur.execute(SELECT_TARGETS_SQL + " LIMIT %s", (limit,))
+                cur.execute(SELECT_TARGETS_LIMITED_SQL, (limit,))
             else:
                 cur.execute(SELECT_TARGETS_SQL)
             return [int(row[0]) for row in cur.fetchall()]

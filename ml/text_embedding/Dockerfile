@@ -20,4 +20,13 @@ ENV HF_HUB_OFFLINE=1
 COPY text_embedding/ text_embedding/
 COPY tests/ tests/
 
+# 컨테이너가 root 권한으로 돌지 않도록 전용 비루트 사용자로 전환한다
+RUN useradd --create-home --shell /usr/sbin/nologin appuser \
+    && chown -R appuser:appuser /app
+
+USER appuser
+
+HEALTHCHECK --interval=60s --timeout=5s --retries=3 \
+    CMD python -c "import text_embedding" || exit 1
+
 ENTRYPOINT ["python", "-m", "text_embedding.main"]

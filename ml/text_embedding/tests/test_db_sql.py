@@ -2,7 +2,12 @@ import re
 
 import numpy as np
 
-from text_embedding.db import COUNT_REMAINING_SQL, SELECT_TARGETS_SQL, to_vector_literal
+from text_embedding.db import (
+    COUNT_REMAINING_SQL,
+    SELECT_TARGETS_LIMITED_SQL,
+    SELECT_TARGETS_SQL,
+    to_vector_literal,
+)
 
 
 def _norm(sql: str) -> str:
@@ -22,6 +27,10 @@ def test_count_remaining_sql_matches_target_filter():
     assert "not g.non_game" in sql
     assert re.search(r"g\.review_count\s*>=\s*3", sql) is not None
     assert "te.appid is null or g.content_updated_at > te.embedded_at" in sql
+
+
+def test_select_targets_limited_sql_appends_limit_placeholder():
+    assert _norm(SELECT_TARGETS_LIMITED_SQL) == _norm(SELECT_TARGETS_SQL) + " limit %s"
 
 
 def test_vector_literal_format():
