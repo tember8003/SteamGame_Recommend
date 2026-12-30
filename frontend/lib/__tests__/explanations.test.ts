@@ -50,6 +50,14 @@ describe('describeReason', () => {
     expect(describeReason({ code: 'MOOD_MATCH', params: { rank: 0 } }, t)).toBe('Matches your mood')
   })
 
+  it('TAG_MATCH 는 일치한 태그 목록을 문구로 옮기고, 비면 null 을 반환한다', () => {
+    expect(describeReason({ code: 'TAG_MATCH', params: { tags: ['2.5D', 'Puzzle'] } }, t))
+      .toBe('Matches requested tags: 2.5D, Puzzle')
+    expect(describeReason({ code: 'TAG_MATCH', params: { tags: ['2.5D'] } }, makeT(ko)))
+      .toBe('요청한 태그 일치: 2.5D')
+    expect(describeReason({ code: 'TAG_MATCH', params: { tags: [] } }, t)).toBeNull()
+  })
+
   it('미지 코드는 null 을 반환한다', () => {
     expect(describeReason({ code: 'NOPE', params: {} }, t)).toBeNull()
   })
@@ -70,6 +78,13 @@ describe('describeCaveat', () => {
   it('MOOD_UNAVAILABLE 를 문구로 옮긴다', () => {
     expect(describeCaveat({ code: 'MOOD_UNAVAILABLE', params: {} }, t))
       .toBe('Could not match your mood, showing top-quality picks instead')
+  })
+
+  it('TAGS_RELAXED 를 한영 문구로 옮긴다', () => {
+    expect(describeCaveat({ code: 'TAGS_RELAXED', params: {} }, t))
+      .toBe('Tag filter relaxed to fill results')
+    expect(describeCaveat({ code: 'TAGS_RELAXED', params: {} }, makeT(ko)))
+      .toBe('결과를 채우려 태그 조건을 완화함')
   })
 
   it('세션 길이 조건을 없애며 뺀 주의점 코드는 미지 코드처럼 null 을 반환한다', () => {

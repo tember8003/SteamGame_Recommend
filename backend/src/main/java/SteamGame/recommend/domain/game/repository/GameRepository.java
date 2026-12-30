@@ -195,6 +195,13 @@ public interface GameRepository extends JpaRepository<Game, Long> {
             ELSE g.original_price IS NOT NULL AND (g.discount_end_at IS NULL OR g.discount_end_at > now()) END))
         AND (:deckOk = false OR g.deck_compat >= 2)
         AND (:hiddenGem = false OR (r.total_reviews <= :gemMaxReviews AND r.positive_percentage >= :gemMinPositive))
+        AND (:includeTagCount = 0 OR (
+            SELECT COUNT(DISTINCT ti.name)
+            FROM game_tags gti
+            JOIN tags ti ON ti.id = gti.tag_id
+            WHERE gti.game_id = g.id
+              AND ti.name IN (:includeTags)
+        ) = :includeTagCount)
     """;
 
     // 예산과 코옵 하드필터를 더한 임베딩 최근접 정렬, 예산 지정 시 price가 null인 게임은 무료가 아니면 자동 제외됨
@@ -244,6 +251,8 @@ public interface GameRepository extends JpaRepository<Game, Long> {
                                         @Param("excludeCount") int excludeCount,
                                         @Param("excludedCheck") boolean excludedCheck,
                                         @Param("excludedTag") List<String> excludedTag,
+                                        @Param("includeTags") List<String> includeTags,
+                                        @Param("includeTagCount") int includeTagCount,
                                         @Param("onSale") boolean onSale,
                                         @Param("saleKrw") boolean saleKrw,
                                         @Param("deckOk") boolean deckOk,
@@ -257,7 +266,8 @@ public interface GameRepository extends JpaRepository<Game, Long> {
                                         boolean requireCoop, List<String> coopTags, List<Long> excludeAppids,
                                         int excludeCount, boolean excludedCheck, List<String> excludedTag, int k) {
         return findMatchNearestFiltered(qvec, review, korean, free, budgetCents, false, requireCoop, coopTags,
-                excludeAppids, excludeCount, excludedCheck, excludedTag, false, false, false, false, 0, 0, k);
+                excludeAppids, excludeCount, excludedCheck, excludedTag, List.of("__none__"), 0,
+                false, false, false, false, 0, 0, k);
     }
 
     // 예산과 코옵 하드필터를 더한 품질(리뷰 수) 정렬, 임베딩이 없는 게임도 후보에 포함됨
@@ -305,6 +315,8 @@ public interface GameRepository extends JpaRepository<Game, Long> {
                                           @Param("excludeCount") int excludeCount,
                                           @Param("excludedCheck") boolean excludedCheck,
                                           @Param("excludedTag") List<String> excludedTag,
+                                          @Param("includeTags") List<String> includeTags,
+                                          @Param("includeTagCount") int includeTagCount,
                                           @Param("onSale") boolean onSale,
                                           @Param("saleKrw") boolean saleKrw,
                                           @Param("deckOk") boolean deckOk,
@@ -318,7 +330,8 @@ public interface GameRepository extends JpaRepository<Game, Long> {
                                           boolean requireCoop, List<String> coopTags, List<Long> excludeAppids,
                                           int excludeCount, boolean excludedCheck, List<String> excludedTag, int k) {
         return findMatchByQualityFiltered(review, korean, free, budgetCents, false, requireCoop, coopTags,
-                excludeAppids, excludeCount, excludedCheck, excludedTag, false, false, false, false, 0, 0, k);
+                excludeAppids, excludeCount, excludedCheck, excludedTag, List.of("__none__"), 0,
+                false, false, false, false, 0, 0, k);
     }
 
 }

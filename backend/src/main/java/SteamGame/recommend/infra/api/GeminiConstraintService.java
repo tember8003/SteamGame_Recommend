@@ -23,10 +23,13 @@ import java.util.regex.Pattern;
 @Service
 public class GeminiConstraintService {
 
-    // excludeTags 는 태그 추출과 같은 목록 안에서만 고르도록 프롬프트에 그대로 노출함
+    // includeTags 와 excludeTags 는 태그 추출과 같은 목록 안에서만 고르도록 프롬프트에 그대로 노출함
     private static final List<String> TAG_LIST = SteamTagCatalog.TAGS;
 
     private static final String TAG_LIST_TEXT = SteamTagCatalog.TAGS_JSON;
+
+    // 포함 태그가 너무 많으면 SQL 교집합이 급격히 비므로 핵심 태그 3개까지만 받는다
+    private static final int MAX_INCLUDE_TAGS = 3;
 
     // Groq strict 모드 요구사항을 따름, 모든 프로퍼티는 required 에 포함하고 additionalProperties 는 false 로 고정함
     // nullable 값은 type 을 union([타입, "null"]) 으로 표현함
@@ -37,13 +40,15 @@ public class GeminiConstraintService {
                     "budgetUsd", Map.of("type", List.of("integer", "null")),
                     "needsCoop", Map.of("type", List.of("boolean", "null")),
                     "moodText", Map.of("type", List.of("string", "null")),
+                    "includeTags", Map.of("type", "array", "items", Map.of("type", "string")),
                     "excludeTags", Map.of("type", "array", "items", Map.of("type", "string"))
             ),
-            "required", List.of("players", "budgetUsd", "needsCoop", "moodText", "excludeTags"),
+            "required", List.of("players", "budgetUsd", "needsCoop", "moodText", "includeTags", "excludeTags"),
             "additionalProperties", false
     );
 
-    private static final List<String> CONSTRAINT_KEYS = List.of("players", "budgetUsd", "needsCoop", "moodText", "excludeTags");
+    private static final List<String> CONSTRAINT_KEYS = List.of(
+            "players", "budgetUsd", "needsCoop", "moodText", "includeTags", "excludeTags");
 
     private final ObjectMapper objectMapper;
     private final ChatCompletionRouter router;
@@ -99,17 +104,20 @@ public class GeminiConstraintService {
         - players: integer, how many people are playing together (null if not mentioned)
         - budgetUsd: integer, budget in US dollars (null if not mentioned)
         - needsCoop: boolean, whether cooperative play is required (null if not mentioned)
-        - moodText: string, a short phrase describing the desired mood or atmosphere (null if not mentioned)
+        - moodText: string, a short phrase describing the desired mood, vibe, or atmosphere (null if not mentioned)
+        - includeTags: array of up to 3 strings picked only from the tag list below, explicit genre, perspective, visual style, or gameplay tags the user specifically wants (empty array if none; do not add generic tags like Indie or Singleplayer unless explicitly requested)
         - excludeTags: array of strings picked only from the tag list below, tags to exclude (empty array if none)
 
         Tag list:
         %s
 
-        For excludeTags, when the sentence is in Korean, map Korean genre words to the closest English tag above (e.g. 공포=Horror, 호러=Horror, 협동=Co-op, 좀비=Zombies, 잔인=Gore, 로그라이크=Roguelike, %s).
+        For includeTags and excludeTags, when the sentence is in Korean, map Korean genre and visual words to the closest English tag above (e.g. 공포=Horror, 호러=Horror, 협동=Co-op, 좀비=Zombies, 잔인=Gore, 로그라이크=Roguelike, 퍼즐=Puzzle, %s).
 
-        Example:
+        Examples:
         Input sentence: 친구 3명이랑 20달러 이하 협동, 호러 빼줘
-        Output: {"players":3,"budgetUsd":20,"needsCoop":true,"moodText":null,"excludeTags":["Horror"]}
+        Output: {"players":3,"budgetUsd":20,"needsCoop":true,"moodText":null,"includeTags":[],"excludeTags":["Horror"]}
+        Input sentence: 2.5D 기반의 편안한 게임
+        Output: {"players":null,"budgetUsd":null,"needsCoop":null,"moodText":"편안한","includeTags":["2.5D"],"excludeTags":[]}
 
         Input sentence: %s
         Output:
@@ -122,7 +130,8 @@ public class GeminiConstraintService {
                 asIntOrNull(node, "budgetUsd"),
                 asBooleanOrNull(node, "needsCoop"),
                 asTextOrNull(node, "moodText"),
-                asExcludeTagsOrNull(node, "excludeTags")
+                asSanitizedTagsOrNull(node, "includeTags", MAX_INCLUDE_TAGS),
+                asSanitizedTagsOrNull(node, "excludeTags", TAG_LIST.size())
         );
     }
 
@@ -144,7 +153,7 @@ public class GeminiConstraintService {
     }
 
     // 태그 추출과 같은 규칙으로 목록 밖 값은 버리고 대소문자를 목록 값으로 맞춘다, 필드 자체가 없으면 null 로 둔다
-    private List<String> asExcludeTagsOrNull(JsonNode node, String field) {
+    private List<String> asSanitizedTagsOrNull(JsonNode node, String field, int max) {
         JsonNode v = node.path(field);
         if (v.isMissingNode() || v.isNull() || !v.isArray()) {
             return null;
@@ -155,6 +164,6 @@ public class GeminiConstraintService {
                 raw.add(item.asString());
             }
         }
-        return SteamTagCatalog.sanitize(raw, TAG_LIST.size());
+        return SteamTagCatalog.sanitize(raw, max);
     }
 }

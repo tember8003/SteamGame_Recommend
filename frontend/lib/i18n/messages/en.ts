@@ -96,6 +96,7 @@ export const en = {
         plain: "Well reviewed",
       },
       moodMatch: "Matches your mood",
+      tagMatch: "Matches requested tags: {tags}",
       onSale: "{pct}% off right now",
       hiddenGem: "Hidden gem: few reviews, highly rated",
     },
@@ -105,6 +106,7 @@ export const en = {
       salePriceBudgetGeneric: "Fits your budget only at the sale price",
       moodUnavailable: "Could not match your mood, showing top-quality picks instead",
       reviewRelaxed: "Review bar relaxed to fill results",
+      tagsRelaxed: "Tag filter relaxed to fill results",
     },
   },
   match: {

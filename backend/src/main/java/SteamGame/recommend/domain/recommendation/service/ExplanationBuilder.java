@@ -33,8 +33,15 @@ public class ExplanationBuilder {
         this.clock = clock;
     }
 
+    // 기존 8인자 호출 호환을 유지한다, 태그 완화 여부는 false 로 위임함
     public MatchExplanation build(Game game, Review review, List<String> gameTags, RecommendationCriteria c,
                                    boolean moodPath, int rank, boolean reviewRelaxed, String likedGameName) {
+        return build(game, review, gameTags, c, moodPath, rank, reviewRelaxed, false, likedGameName);
+    }
+
+    public MatchExplanation build(Game game, Review review, List<String> gameTags, RecommendationCriteria c,
+                                   boolean moodPath, int rank, boolean reviewRelaxed, boolean tagsRelaxed,
+                                   String likedGameName) {
         List<String> tags = gameTags == null ? List.of() : gameTags;
         boolean isFree = game != null && game.isFree();
         Integer reviewCount = game == null ? null : game.getReviewCount();
@@ -48,6 +55,7 @@ public class ExplanationBuilder {
 
         List<ExplanationItem> reasons = new ArrayList<>();
         addBecauseYouLikedReason(reasons, likedGameName);
+        addTagMatchReason(reasons, c.getIncludeTags(), tags);
         addPriceReason(reasons, isFree, budgetPrice, budgetCents, c.getBudgetCurrency());
         addOnSaleReason(reasons, shownPrice);
         addCoopReason(reasons, c.needsCoop(), tags);
@@ -61,8 +69,20 @@ public class ExplanationBuilder {
         addSalePriceBudgetCaveat(caveats, budgetPrice, budgetCents);
         addIf(caveats, c.hasMood() && !moodPath, "MOOD_UNAVAILABLE");
         addIf(caveats, reviewRelaxed, "REVIEW_RELAXED");
+        addIf(caveats, tagsRelaxed, "TAGS_RELAXED");
 
         return new MatchExplanation(reasons, caveats);
+    }
+
+    // 요청에서 추출한 포함 태그 중 실제 게임이 가진 태그를 요청 순서대로 사유에 실음
+    private void addTagMatchReason(List<ExplanationItem> reasons, List<String> includeTags, List<String> gameTags) {
+        if (includeTags == null || includeTags.isEmpty() || gameTags.isEmpty()) {
+            return;
+        }
+        List<String> matched = includeTags.stream().filter(gameTags::contains).distinct().toList();
+        if (!matched.isEmpty()) {
+            reasons.add(new ExplanationItem("TAG_MATCH", Map.of("tags", matched)));
+        }
     }
 
     // 화면 통화로 지금 할인 중이면 할인율을 냄

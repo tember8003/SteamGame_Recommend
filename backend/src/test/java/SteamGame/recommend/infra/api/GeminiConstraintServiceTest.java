@@ -87,15 +87,16 @@ class GeminiConstraintServiceTest {
     @Test
     void parsesJsonObjectFromRouterOutput() {
         when(provider.complete(any())).thenReturn(Optional.of(
-                "{\"players\":3,\"budgetUsd\":20,\"needsCoop\":true,\"moodText\":\"왁자지껄 협동\",\"excludeTags\":[\"Horror\"]}"
+                "{\"players\":3,\"budgetUsd\":20,\"needsCoop\":true,\"moodText\":\"왁자지껄 협동\",\"includeTags\":[\"2.5D\"],\"excludeTags\":[\"Horror\"]}"
         ));
 
-        ParsedConstraints pc = service.parseConstraints("친구 3명이랑 20달러 이하 협동, 호러 빼줘");
+        ParsedConstraints pc = service.parseConstraints("친구 3명이랑 20달러 이하 2.5D 협동, 호러 빼줘");
 
         assertThat(pc.players()).isEqualTo(3);
         assertThat(pc.budgetUsd()).isEqualTo(20);
         assertThat(pc.needsCoop()).isTrue();
         assertThat(pc.moodText()).isEqualTo("왁자지껄 협동");
+        assertThat(pc.includeTags()).containsExactly("2.5D");
         assertThat(pc.excludeTags()).containsExactly("Horror");
 
         // 라우터로 전송된 스키마가 스왑, 오타 없이 strict 요구사항을 지키는지 구조로 검증함, 상수 자체는 참조하지 않음
@@ -107,7 +108,7 @@ class GeminiConstraintServiceTest {
         assertThat(sent.jsonSchema().get("additionalProperties")).isEqualTo(false);
 
         List<String> expectedFields = List.of(
-                "players", "budgetUsd", "needsCoop", "moodText", "excludeTags");
+                "players", "budgetUsd", "needsCoop", "moodText", "includeTags", "excludeTags");
         @SuppressWarnings("unchecked")
         List<Object> required = (List<Object>) sent.jsonSchema().get("required");
         assertThat(required).containsExactlyElementsOf(expectedFields);
@@ -115,6 +116,28 @@ class GeminiConstraintServiceTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> properties = (Map<String, Object>) sent.jsonSchema().get("properties");
         assertThat(properties.keySet()).containsExactlyInAnyOrderElementsOf(expectedFields);
+    }
+
+    @Test
+    void includeTagsFiltersUnknownNormalizesCaseAndCapsAtThree() {
+        when(provider.complete(any())).thenReturn(Optional.of(
+                "{\"players\":null,\"budgetUsd\":null,\"needsCoop\":null,\"moodText\":\"편안한\",\"includeTags\":[\"2.5d\",\"NotARealTag\",\"puzzle\",\"2.5D\",\"roguelike\",\"action\"],\"excludeTags\":[]}"
+        ));
+
+        ParsedConstraints pc = service.parseConstraints("2.5D 퍼즐 로그라이크 액션 편안한 게임");
+
+        assertThat(pc.includeTags()).containsExactly("2.5D", "Puzzle", "Roguelike");
+    }
+
+    @Test
+    void promptIncludesIncludeTagsGuidanceAndExample() {
+        when(provider.complete(any())).thenReturn(Optional.empty());
+
+        service.parseConstraints("2.5D 기반의 편안한 게임");
+
+        ArgumentCaptor<ChatRequest> captor = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(provider).complete(captor.capture());
+        assertThat(captor.getValue().user()).contains("includeTags").contains("2.5D 기반의 편안한 게임");
     }
 
     @Test

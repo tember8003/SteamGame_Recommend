@@ -66,16 +66,18 @@ class ConstraintResolverTest {
     }
 
     @Test
-    void parserFailureSetsFlagAndUsesFormOnly() {
+    void parserFailureSetsFlagAndFallsBackRawTextToMoodText() {
         when(parser.parseConstraints(any())).thenReturn(null);
         MatchRequestDTO req = new MatchRequestDTO();
-        req.setRawText("문장");
+        req.setRawText("2.5D 기반의 편안한 게임");
         req.setBudgetUsd(10);
 
         RecommendationCriteria c = resolver.resolve(req);
 
         assertThat(c.isNlParseFailed()).isTrue();
         assertThat(c.getBudgetCents()).isEqualTo(1000);
+        assertThat(c.getMoodText()).isEqualTo("2.5D 기반의 편안한 게임");
+        assertThat(c.hasMood()).isTrue();
     }
 
     @Test
@@ -170,7 +172,7 @@ class ConstraintResolverTest {
 
     @Test
     void emptyParseNotCached() {
-        // 전 필드 빈 파싱 결과는 캐시하지 않는다, 일시적 추출 실패가 TTL 동안 박히는 오염을 막음
+        // 전 필드 빈 파싱 결과는 캐시하지 않고, 인기 풀로 떨어지지 않도록 원문을 분위기 검색으로 넘긴다
         when(cache.getCachedConstraints(any())).thenReturn(null);
         when(parser.parseConstraints(any())).thenReturn(
                 new ParsedConstraints(null, null, null, null, List.of()));
@@ -180,7 +182,55 @@ class ConstraintResolverTest {
         RecommendationCriteria c = resolver.resolve(req);
 
         assertThat(c.isNlParseFailed()).isFalse();
+        assertThat(c.getMoodText()).isEqualTo("그냥 재밌는 거 추천");
         verify(cache, never()).cacheConstraints(any(), any());
+    }
+
+    @Test
+    void parsedConstraintsWithPlayersOnlyDoesNotFallbackRawTextToMoodText() {
+        // 인원이나 예산처럼 다른 조건을 정상 추출한 경우엔 분위기 없음이 의도라 원문으로 덮지 않는다
+        when(cache.getCachedConstraints(any())).thenReturn(null);
+        when(parser.parseConstraints(any())).thenReturn(
+                new ParsedConstraints(3, 20, true, null, List.of(), List.of("Horror")));
+        MatchRequestDTO req = new MatchRequestDTO();
+        req.setRawText("친구 3명이랑 20달러 이하 협동, 호러 빼줘");
+
+        RecommendationCriteria c = resolver.resolve(req);
+
+        assertThat(c.hasMood()).isFalse();
+        assertThat(c.getPlayers()).isEqualTo(3);
+    }
+
+    @Test
+    void includeTagsTransferredAndExcludeWinsOnConflict() {
+        when(cache.getCachedConstraints(any())).thenReturn(null);
+        when(parser.parseConstraints(any())).thenReturn(
+                new ParsedConstraints(null, null, null, "편안한", List.of("2.5D", "Horror"), List.of()));
+        MatchRequestDTO req = new MatchRequestDTO();
+        req.setRawText("2.5D 편안한 게임");
+        req.setExcludeTags(List.of("Horror"));
+
+        RecommendationCriteria c = resolver.resolve(req);
+
+        assertThat(c.getIncludeTags()).containsExactly("2.5D");
+        assertThat(c.getExcludeTags()).containsExactly("Horror");
+        assertThat(c.hasIncludeTags()).isTrue();
+    }
+
+    @Test
+    void parsedOnlyIncludeTagsIsCachedAndNotEmpty() {
+        when(cache.getCachedConstraints(any())).thenReturn(null);
+        when(parser.parseConstraints(any())).thenReturn(
+                new ParsedConstraints(null, null, null, null, List.of("2.5D"), List.of()));
+        MatchRequestDTO req = new MatchRequestDTO();
+        req.setRawText("2.5D 게임 추천");
+
+        RecommendationCriteria c = resolver.resolve(req);
+
+        assertThat(c.isEmpty()).isFalse();
+        assertThat(c.hasMood()).isFalse();
+        assertThat(c.getIncludeTags()).containsExactly("2.5D");
+        verify(cache).cacheConstraints(eq(EncryptUtils.sha256("2.5D 게임 추천")), anyString());
     }
     // 원화 화면에서 원화 예산을 적으면 원화 칸과 견주고, 추가 필터 세 개도 조건으로 옮긴다
     @Test

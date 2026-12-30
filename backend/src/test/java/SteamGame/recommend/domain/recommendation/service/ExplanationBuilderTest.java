@@ -178,6 +178,34 @@ class ExplanationBuilderTest {
     }
 
     @Test
+    void includeTagMatchAddsTagMatchReason() {
+        Game g = game(false, 500, 300);
+        Review r = review(85);
+        RecommendationCriteria c = RecommendationCriteria.builder()
+                .includeTags(List.of("2.5D", "Puzzle"))
+                .build();
+
+        MatchExplanation e = builder.build(g, r, List.of("Indie", "2.5D", "Casual"), c, false, 1, false, null);
+
+        assertThat(codes(e.reasons())).contains("TAG_MATCH");
+        assertThat(itemOf(e.reasons(), "TAG_MATCH").params()).isEqualTo(Map.of("tags", List.of("2.5D")));
+    }
+
+    @Test
+    void tagsRelaxedFlagAddsCaveat() {
+        Game g = game(false, 500, 300);
+        Review r = review(85);
+        RecommendationCriteria c = RecommendationCriteria.builder()
+                .includeTags(List.of("2.5D"))
+                .build();
+
+        MatchExplanation e = builder.build(g, r, List.of("Action"), c, false, 1, false, true, null);
+
+        assertThat(codes(e.caveats())).contains("TAGS_RELAXED");
+        assertThat(codes(e.reasons())).doesNotContain("TAG_MATCH");
+    }
+
+    @Test
     void blankOrNullLikedGameNameOmitsBecauseYouLikedReason() {
         Game g = game(false, 500, 300);
         Review r = review(85);
