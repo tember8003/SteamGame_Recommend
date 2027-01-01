@@ -117,7 +117,7 @@ jobs:
       # 윈도우에서 커밋한 gradlew 는 CRLF 라 셔뱅이 깨지므로 deploy.yml 과 같이 LF 로 바꾸고 실행 권한을 줌
       - run: sed -i 's/\r$//' backend/gradlew && chmod +x backend/gradlew
 
-      - uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           build-root-directory: backend
 
