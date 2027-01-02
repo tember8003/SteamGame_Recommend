@@ -10,9 +10,12 @@ ENV PYTHONUNBUFFERED=1
 # PyTorch Geometric 2.8 이 지원하는 마지막 판(2.12)에 맞춘다
 COPY requirements.txt .
 RUN pip install --no-cache-dir torch==2.12.1 --index-url https://download.pytorch.org/whl/cpu \
-    && pip install --no-cache-dir -r requirements.txt
+    && pip install --no-cache-dir -r requirements.txt \
+    && useradd --create-home --shell /usr/sbin/nologin appuser
 
-COPY tag_embedding/ tag_embedding/
-COPY tests/ tests/
+COPY --chown=appuser:appuser tag_embedding/ tag_embedding/
+COPY --chown=appuser:appuser tests/ tests/
+
+USER appuser
 
 ENTRYPOINT ["python", "-m", "tag_embedding.main"]

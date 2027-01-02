@@ -9,6 +9,8 @@ version = '0.0.1-SNAPSHOT'
 
 // Boot 3.4 시절 CVE 때문에 직접 올리던 netty, jackson, spring-framework, commons-lang3, assertj 버전 고정은 지웠다
 // Boot 4.1.3 BOM 기본값이 그때 고정값보다 모두 새 버전이다
+// Boot 4.1.3 기본 Tomcat 11.0.27 의 RewriteValve 취약점(CVE-2026-118028)을 막으려고 11.0.29 로 올린다
+ext['tomcat.version'] = '11.0.29'
 
 java {
 	toolchain {
