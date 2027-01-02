@@ -1,18 +1,28 @@
 import type { ChapterId } from './chapters';
 import { errorTotals, formatKst, num, shortRevision, truncate, versusYesterday, warningKind, warningText } from './format';
 import type { WarningKind } from './format';
-import type { CollectionWarning, Dashboard, Ops, Status } from './types';
+import type { CollectionWarning, Dashboard, OperationsDay, Ops, Status } from './types';
 import styles from './dashboard.module.css';
 
 type Tone = 'bad' | 'warn' | 'good' | 'neutral';
 
-function StatCard({ testId, tone, label, value, sub, onClick }: {
-  testId: string; tone: Tone; label: string; value: string; sub: string; onClick: () => void;
+function Spark({ points }: { points: number[] }) {
+  const max = Math.max(...points, 1);
+  const path = points.map((n, i) => [i * 96 / (points.length - 1), 28 - 25 * n / max].join(',')).join(' ');
+  return <svg className={styles.spark} viewBox="0 0 96 32" role="img" aria-label={'최근 7일 ' + points.join(', ')}>
+    <polygon points={'0,32 ' + path + ' 96,32'} fill="currentColor" opacity=".12" />
+    <polyline points={path} fill="none" stroke="currentColor" strokeWidth="2" />
+  </svg>;
+}
+
+function StatCard({ testId, tone, label, value, sub, onClick, points }: {
+  points?: number[]; testId: string; tone: Tone; label: string; value: string; sub: string; onClick: () => void;
 }) {
   return (
     <button type="button" className={styles.statCard} data-tone={tone} data-testid={testId} onClick={onClick}>
       <span className={styles.statLabel}>{label}</span>
       <strong className={styles.statValue}>{value}</strong>
+      {points && points.length > 1 && points.some(Boolean) && <Spark points={points} />}
       <span className={styles.statSub}>{sub}</span>
     </button>
   );
@@ -50,25 +60,30 @@ const grewTone = (today: number, yesterday: number): Tone => (today > yesterday 
 
 // 개요의 오늘 카드, 운영 지표(ops.overview)의 오늘과 어제(한국 날짜)를 나란히 보여 준다
 // 운영 지표가 없는 백엔드 응답이면 그리지 않는다, 기간을 따르는 아래 요약과 달리 기간 버튼에 반응하지 않는다
-export function TodayCards({ ops, onSelect }: { ops: Ops | null | undefined; onSelect: (id: ChapterId) => void }) {
+export function TodayCards({ ops, daily, onSelect }: { daily?: OperationsDay[]; ops: Ops | null | undefined; onSelect: (id: ChapterId) => void }) {
   if (!ops) return null;
   const o = ops.overview;
+  const current = daily?.at(-1);
+  const previous = daily?.at(-2);
   return (
     <>
       <section className={`${styles.statCards} ${styles.todayCards}`} aria-label="오늘">
-        <StatCard testId="today-visitors" tone="neutral" label="오늘 방문(명)" value={num(o.visitorsToday)}
+        <StatCard testId="today-visitors" points={daily?.slice(-7).map(day => day.visitors)} tone="neutral" label="오늘 방문(명)" value={num(o.visitorsToday)}
           sub={versusYesterday(o.visitorsToday, o.visitorsYesterday)} onClick={() => onSelect('visits')} />
-        <StatCard testId="today-completers" tone="neutral" label="오늘 완료(명)" value={num(o.completersToday)}
+        <StatCard testId="today-completers" points={daily?.slice(-7).map(day => day.completers)} tone="neutral" label="오늘 완료(명)" value={num(o.completersToday)}
           sub={versusYesterday(o.completersToday, o.completersYesterday)} onClick={() => onSelect('visits')} />
-        <StatCard testId="today-ai" tone="neutral" label="오늘 AI 호출" value={num(o.aiCallsToday)}
+        {current && previous && <StatCard testId="today-impressions" tone="neutral" label="추천 노출(회)"
+          points={daily?.slice(-7).map(day => day.impressions)} value={num(current.impressions)}
+          sub={versusYesterday(current.impressions, previous.impressions)} onClick={() => onSelect('recommend')} />}
+        <StatCard testId="today-ai" points={daily?.slice(-7).map(day => day.aiCalls)} tone="neutral" label="오늘 AI 호출" value={num(o.aiCallsToday)}
           sub={versusYesterday(o.aiCallsToday, o.aiCallsYesterday)} onClick={() => onSelect('ai')} />
-        <StatCard testId="today-blocked" tone={grewTone(o.blockedToday, o.blockedYesterday)} label="오늘 차단 요청"
+        <StatCard testId="today-blocked" points={daily?.slice(-7).map(day => day.blocked)} tone={grewTone(o.blockedToday, o.blockedYesterday)} label="차단 요청"
           value={num(o.blockedToday)} sub={versusYesterday(o.blockedToday, o.blockedYesterday)} onClick={() => onSelect('abuse')} />
-        <StatCard testId="today-client-errors" tone={grewTone(o.clientErrorsToday, o.clientErrorsYesterday)} label="오늘 브라우저 오류"
+        <StatCard testId="today-client-errors" points={daily?.slice(-7).map(day => day.clientErrors)} tone={grewTone(o.clientErrorsToday, o.clientErrorsYesterday)} label="브라우저 오류"
           value={num(o.clientErrorsToday)} sub={versusYesterday(o.clientErrorsToday, o.clientErrorsYesterday)}
           onClick={() => onSelect('server')} />
       </section>
-      <p className={styles.note}>오늘과 어제는 한국 날짜 기준입니다. 차단 요청은 403 과 429 를 더한 수입니다</p>
+      <p className={styles.note}>오늘과 어제는 한국 시간 기준입니다. 최근 7일에 기록이 있으면 추이선을 표시합니다. 차단은 403과 429의 합계입니다.</p>
     </>
   );
 }

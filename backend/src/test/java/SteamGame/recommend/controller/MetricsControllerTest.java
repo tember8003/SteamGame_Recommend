@@ -4,6 +4,8 @@ import SteamGame.recommend.domain.metrics.DashboardRange;
 import SteamGame.recommend.domain.metrics.dto.MetricsDashboardDTO;
 import SteamGame.recommend.domain.metrics.dto.MetricsStatusDTO;
 import SteamGame.recommend.domain.metrics.service.MetricsDashboardService;
+import SteamGame.recommend.domain.metrics.service.MetricsExplorerService;
+import SteamGame.recommend.domain.metrics.repository.GameExplorerQueries;
 import SteamGame.recommend.domain.metrics.service.MetricsStatusService;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -24,8 +26,24 @@ class MetricsControllerTest {
     private final MetricsDashboardService dashboardService = mock(MetricsDashboardService.class);
     private final MetricsStatusService statusService = mock(MetricsStatusService.class);
 
+    private final MetricsExplorerService explorer = mock(MetricsExplorerService.class);
+
+    @Test
+    void explorerChecksTokenBeforeRangeAndDefaultsToWeek() {
+        MetricsController controller = controller("secret");
+        assertThat(controller.explorer("bad", null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(controller.explorer("7d", "wrong").getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(controller("").explorer(null, "").getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThatThrownBy(() -> controller.explorer("bad", "secret"))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verifyNoInteractions(explorer);
+        assertThat(controller.explorer(null, "secret").getHeaders().getCacheControl()).contains("no-store");
+        verify(explorer).explorer(DashboardRange.D7);
+    }
+
     private MetricsController controller(String token) {
-        return new MetricsController(dashboardService, statusService, token);
+        return new MetricsController(dashboardService, statusService, explorer, mock(GameExplorerQueries.class), token);
     }
 
     @Test

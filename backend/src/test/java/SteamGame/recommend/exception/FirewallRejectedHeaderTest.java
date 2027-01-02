@@ -4,6 +4,8 @@ import SteamGame.recommend.config.RateLimitProperties;
 import SteamGame.recommend.config.SecurityConfig;
 import SteamGame.recommend.controller.MetricsController;
 import SteamGame.recommend.domain.metrics.service.MetricsDashboardService;
+import SteamGame.recommend.domain.metrics.service.MetricsExplorerService;
+import SteamGame.recommend.domain.metrics.repository.GameExplorerQueries;
 import SteamGame.recommend.domain.metrics.service.MetricsStatusService;
 import SteamGame.recommend.infra.web.ClientIpResolver;
 import SteamGame.recommend.infra.web.RateLimitFilter;
@@ -28,6 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class FirewallRejectedHeaderTest {
 
     @Autowired MockMvc mvc;
+    @MockitoBean GameExplorerQueries games;
+    @MockitoBean MetricsExplorerService explorerService;
     @MockitoBean MetricsDashboardService dashboardService;
     @MockitoBean MetricsStatusService statusService;
 

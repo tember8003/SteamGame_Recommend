@@ -112,17 +112,24 @@ class CatalogSyncIntegrationTest extends PostgresTestBase {
     @Autowired CatalogSyncService service;
     @Autowired JdbcTemplate jdbc;
 
+    private boolean actionExisted = true;
+
     @AfterEach
     void cleanup() {
         jdbc.update("DELETE FROM game_tags WHERE game_id IN (SELECT id FROM games WHERE appid BETWEEN 880001 AND 880003)");
         jdbc.update("DELETE FROM reviews WHERE appid BETWEEN 880001 AND 880003");
         jdbc.update("DELETE FROM games WHERE appid BETWEEN 880001 AND 880003");
         jdbc.update("DELETE FROM tags WHERE name IN ('CatSyncTagA','CatSyncTagB')");
+        if (!actionExisted) {
+            jdbc.update("DELETE FROM tags WHERE name = 'Action' AND NOT EXISTS "
+                    + "(SELECT 1 FROM game_tags WHERE tag_id = tags.id)");
+        }
         jdbc.update("DELETE FROM crawl_log WHERE batch_type = 'steam_catalog'");
     }
 
     @Test
     void syncsQualifyingGames_keepsReviewText_andEndsAtTotal() {
+        actionExisted = jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM tags WHERE name = 'Action')", Boolean.class);
         // detail 이 이미 받아 둔 본문이 있는 게임을 미리 넣어 둠
         jdbc.update("INSERT INTO games (appid, name) VALUES (880001, 'Old Name')");
         jdbc.update("INSERT INTO reviews (appid, total_reviews, positive_review_text) VALUES (880001, 1, 'keep this')");

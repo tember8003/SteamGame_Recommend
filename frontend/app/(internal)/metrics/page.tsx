@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { fetchDashboard, fetchStatus, DashboardAuthError } from "./api";
-import type { Dashboard, Range, Status } from "./types";
+import { fetchDashboard, fetchStatus, fetchExplorer, DashboardAuthError } from "./api";
+import type { Dashboard, Explorer, Range, Status } from "./types";
 import BarList from "./BarList";
 import ChapterNav from "./ChapterNav";
 import { chapterFromHash } from "./chapters";
 import type { ChapterId } from "./chapters";
+import GameExplorer from "./GameExplorer";
+import ExplorerPanel from "./ExplorerPanel";
 import Funnel from "./Funnel";
 import InflowPanel from "./InflowPanel";
 import OverviewCards, { TodayCards } from "./OverviewCards";
 import StatusPanel from "./StatusPanel";
-import TrendChart from "./TrendChart";
+import { Cohorts, Coverage, OverviewCharts, Reactions } from "./Operations";
+import TrendChart, { exportDays } from "./TrendChart";
 import TypeGrid from "./TypeGrid";
 import { contextLabel, crimeLabel, errorTotals, featureLabel, ledgerLabel, libraryGenreLabel, num, pct, ratio, warningsOfKind } from "./format";
 import type { WarningKind } from "./format";
@@ -35,6 +38,8 @@ const readServerHash = () => "";
 export default function MetricsPage() {
   const chapter = chapterFromHash(useSyncExternalStore(subscribeHash, readHash, readServerHash));
   const [data, setData] = useState<Dashboard | null>(null);
+  const [explorer, setExplorer] = useState<Explorer | null>(null);
+  const [explorerError, setExplorerError] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [range, setRange] = useState<Range>("7d");
   const [needToken, setNeedToken] = useState(false);
@@ -60,6 +65,7 @@ export default function MetricsPage() {
   // 운영 상태 조회도 같은 방식으로 늦게 온 응답을 거른다, 대시보드와 번호를 같이 쓰면 기간만 바꿔도(상태는
   // 다시 부르지 않는데도) 번호가 올라가 진행 중인 상태 요청이 자신과 무관한 이유로 버려지므로 따로 둔다
   const statusRequestIdRef = useRef(0);
+  const explorerRequestIdRef = useRef(0);
   // 화면 숫자가 실제로 보여 주는 기간이다, 실패하면 기간 버튼을 이 값으로 되돌린다
   const shownRangeRef = useRef<Range>("7d");
   const shellRef = useRef<HTMLDivElement>(null);
@@ -71,9 +77,12 @@ export default function MetricsPage() {
   const goToTokenScreen = useCallback((message: string) => {
     requestIdRef.current++;
     statusRequestIdRef.current++;
+    explorerRequestIdRef.current++;
     try { localStorage.removeItem(TOKEN_KEY); } catch {}
     setToken(null);
     setData(null);
+    setExplorer(null);
+    setExplorerError(false);
     setStatus(null);
     setStatusError(null);
     setChecking(false);
@@ -88,6 +97,17 @@ export default function MetricsPage() {
       const res = await fetchDashboard(t, r);
       if (id !== requestIdRef.current) return; // 그 사이 더 최근 요청이 있었으니 이 응답은 버린다
       setData(res);
+      setExplorer(null);
+      setExplorerError(false);
+      // 기본 지표가 먼저 열리도록 추가 집계는 따로 기다린다
+      const explorerId = ++explorerRequestIdRef.current;
+      fetchExplorer(t, r).then(result => {
+        if (explorerId === explorerRequestIdRef.current) setExplorer(result);
+      }).catch(reason => {
+        if (explorerId !== explorerRequestIdRef.current) return;
+        if (reason instanceof DashboardAuthError) goToTokenScreen("토큰이 올바르지 않습니다");
+        else setExplorerError(true);
+      });
       shownRangeRef.current = r;
       setNeedToken(false);
       setChecking(false);
@@ -181,6 +201,13 @@ export default function MetricsPage() {
     load(token, r);
   }
 
+  function refresh() {
+    if (!token) return;
+    setLoading(true);
+    load(token, range);
+    loadStatus(token);
+  }
+
   function refreshStatus() {
     if (!token) return;
     loadStatus(token);
@@ -210,10 +237,13 @@ export default function MetricsPage() {
     // 기다리던 응답이 지운 토큰으로 화면을 다시 띄우지 않게 번호를 올린다
     requestIdRef.current++;
     statusRequestIdRef.current++;
+    explorerRequestIdRef.current++;
     setLoading(false);
     try { localStorage.removeItem(TOKEN_KEY); } catch {}
     setToken(null);
     setData(null);
+    setExplorer(null);
+    setExplorerError(false);
     setStatus(null);
     setStatusError(null);
     setChecking(false);
@@ -270,6 +300,15 @@ export default function MetricsPage() {
     server: serverAlert,
   };
 
+  const periodActions = (
+    <div className={styles.summaryBar}>
+      {chapter.id === "overview" && <h2>{shownRangeLabel} 요약</h2>}
+      <button type="button" className={styles.ghost} onClick={refresh} disabled={loading}>지표 새로고침</button>
+      <button type="button" className={styles.ghost} disabled={!d?.trend.length || loading}
+        onClick={() => d && exportDays(d.trend)}>일별 CSV</button>
+    </div>
+  );
+
   return (
     <main className={styles.page}>
       <header className={styles.topBar}>
@@ -293,13 +332,15 @@ export default function MetricsPage() {
         <ChapterNav active={chapter.id} onSelect={chooseChapter} alerts={navAlerts} />
 
         <div className={styles.content}>
+          {chapter.usesRange && chapter.id !== "overview" && periodActions}
+          {explorerError && ["overview", "visits", "collection", "explorer"].includes(chapter.id) &&
+            <p className={styles.note}>추가 집계를 불러오지 못했습니다 <button className={styles.ghost} onClick={refresh}>재시도</button></p>}
           {/* 대시보드 오류와 첫 로딩 표시는 기간을 쓰는 영역에서만 보인다, 운영 상태 영역(AI, 남용, 수집, 서버)은 운영 상태만 보여 줌 */}
           {chapter.usesRange && error ? <p role="alert" className={styles.error}>{error}</p> : null}
           {chapter.usesRange && loading && !d ? <p className={styles.meta}>불러오는 중</p> : null}
 
           {chapter.id === "overview" ? (
             <>
-              {/* 새로고침 버튼은 운영 상태 영역(AI, 남용, 수집, 서버)에만 있어 개요에서도 다시 부를 수 있게 둔다 */}
               {statusError ? (
                 <div className={styles.retryRow}>
                   <p role="alert" className={styles.error}>{statusError}</p>
@@ -311,9 +352,10 @@ export default function MetricsPage() {
                 dashboard={d} dashboardLoading={loading} dashboardError={error} rangeLabel={shownRangeLabel}
                 status={status} statusLoading={statusLoading} statusError={statusError} onSelect={openFromCard}
               />
-              <TodayCards ops={status?.ops} onSelect={openFromCard} />
+              <TodayCards ops={status?.ops} daily={explorer?.daily} onSelect={openFromCard} />
               {d ? (
                 <>
+                  {periodActions}
                   <section className={styles.kpis} aria-label="요약">
                     <div data-testid="kpi-visitors"><span>방문자(명)</span><strong>{num(d.funnels.taste[0]?.visitors ?? 0)}</strong></div>
                     <div data-testid="kpi-testCompletes"><span>테스트 완료(회)</span><strong>{num(sum("testCompletes"))}</strong></div>
@@ -321,6 +363,7 @@ export default function MetricsPage() {
                     <div data-testid="kpi-shareClicks"><span>공유(회)</span><strong>{num(shareClicks)}</strong></div>
                   </section>
                   <p className={styles.note}>요약의 방문자는 사람 수, 나머지는 횟수입니다. 퍼널은 모두 사람 수입니다</p>
+                  <OverviewCharts data={d} explorer={explorer} />
                 </>
               ) : null}
             </>
@@ -332,13 +375,14 @@ export default function MetricsPage() {
             <>
               <section className={styles.card}>
                 <h2>하루별 추이</h2>
-                <TrendChart days={d.trend} />
+                <TrendChart days={d.trend} daily={explorer?.daily} />
               </section>
 
               <div className={styles.two}>
                 <div className={styles.card}><Funnel title="취향 테스트 퍼널" steps={d.funnels.taste} /></div>
                 <div className={styles.card}><Funnel title="라이브러리 분석 퍼널" steps={d.funnels.library} /></div>
               </div>
+              {explorer && d.range !== "today" && <Cohorts explorer={explorer} />}
               <p className={styles.note}>퍼널은 앞 단계를 거치지 않고 들어온 사람도 셉니다. 사람 수는 브라우저 기준입니다</p>
             </>
           ) : null}
@@ -377,6 +421,7 @@ export default function MetricsPage() {
             <>
               <section className={styles.card} aria-label="추천 반응">
                 <h2>추천 반응</h2>
+                <Reactions data={d} />
                 <table className={styles.table}>
                   <thead><tr><th>경로</th><th>노출</th><th>좋아요</th><th>싫어요</th><th>클릭</th><th>좋아요율</th></tr></thead>
                   <tbody>
@@ -416,8 +461,17 @@ export default function MetricsPage() {
             </>
           ) : null}
 
+          {chapter.id === "explorer" && token && (
+            <GameExplorer token={token} onUnauthorized={() => goToTokenScreen("토큰이 올바르지 않습니다")} />
+          )}
+          {chapter.id === "explorer" && d && (
+            explorer ? <ExplorerPanel key={d.range} data={explorer} types={d.distribution.tasteTypes}
+              status={status} statusError={statusError} /> :
+              !explorerError && <p role="status">탐색 지표를 불러오는 중입니다</p>
+          )}
+          {chapter.id === "collection" && explorer && <Coverage catalog={explorer.catalog} />}
           {chapter.id === "ai" || chapter.id === "abuse" || chapter.id === "collection" || chapter.id === "server" ? (
-            <StatusPanel view={chapter.id} status={status} error={statusError} loading={statusLoading} onRefresh={refreshStatus} />
+            <StatusPanel view={chapter.id} status={status} error={statusError} loading={statusLoading} onRefresh={chapter.id === "collection" ? refresh : refreshStatus} />
           ) : null}
         </div>
       </div>

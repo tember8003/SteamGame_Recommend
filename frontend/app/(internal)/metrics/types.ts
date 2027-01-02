@@ -86,3 +86,35 @@ export interface Status {
   // 운영 지표 서비스 없이 만든 백엔드 응답에서는 null 이다
   ops?: Ops | null;
 }
+
+export interface OperationsDay {
+  date: string; visitors: number; completers: number; impressions: number;
+  aiCalls: number; blocked: number; clientErrors: number;
+}
+export interface TagPair { tag1: string; tag2: string; sharedGames: number; games1: number; games2: number }
+export interface Flow { source: string; feature: string; outcome: string; visitors: number }
+export interface Reaction { context: string; source: string; impressions: number; likes: number; clicks: number }
+
+export interface Explorer {
+  tags: TagPair[];
+  flows: Flow[];
+  matrix: Reaction[];
+  daily: OperationsDay[];
+  cohorts: { date: string; visitors: number; d1: number | null; d3: number | null; d7: number | null }[];
+  catalog: {
+    mainGames: number; indieGames: number; geminiCovered: number;
+    gnnEligible: number; gnnCovered: number; bgeM3Covered: number;
+  };
+}
+
+export interface GameHit { appid: number; name: string; image: string | null }
+export type Engine = 'GEMINI' | 'GNN' | 'BGE_M3';
+export interface InspectedGame extends GameHit {
+  tags: string[]; genres: string | null; reviews: number; available: Engine[];
+}
+export interface SimilarGame extends GameHit { similarity: number; commonTags: string[] }
+export interface Ranking { engine: Engine; available: boolean; elapsedMs: number; games: SimilarGame[] }
+export interface Comparison { seed: InspectedGame; engines: Ranking[] }
+export interface Relationship {
+  target: InspectedGame; commonTags: string[]; scores: { engine: Engine; similarity: number | null }[];
+}
