@@ -156,7 +156,7 @@ class GameRepositoryMatchTest extends PostgresTestBase {
     private List<Long> quality(Integer budget, boolean budgetKrw, boolean onSale, boolean saleKrw,
                                boolean deckOk, boolean hiddenGem) {
         return ids(gameRepository.findMatchByQualityFiltered(0, null, null, budget, budgetKrw, false, SENTINEL,
-                List.of(-1L), 0, false, SENTINEL, onSale, saleKrw, deckOk, hiddenGem, 2000, 90, 50));
+                List.of(-1L), 0, false, SENTINEL, SENTINEL, 0, onSale, saleKrw, deckOk, hiddenGem, 2000, 90, 50));
     }
 
     // 두 통화에 같은 종료 시각을 넣는다, 통화별로 다른 경우는 테스트에서 따로 고친다
@@ -229,8 +229,33 @@ class GameRepositoryMatchTest extends PostgresTestBase {
         sale(B, 9999, null, "2999-01-01T00:00:00Z");
 
         List<Game> r = gameRepository.findMatchNearestFiltered(qNear, 0, null, null, null, false, false, SENTINEL,
-                List.of(-1L), 0, false, SENTINEL, true, false, false, false, 2000, 90, 50);
+                List.of(-1L), 0, false, SENTINEL, SENTINEL, 0, true, false, false, false, 2000, 90, 50);
 
         assertThat(ids(r)).contains(B).doesNotContain(A);
+    }
+
+    // includeTags 에 지정한 태그를 모두 가진 게임만 남긴다(품질 정렬과 임베딩 최근접 모두)
+    @Test
+    void includeTags_requiresAllSpecifiedTags() {
+        Tag twoHalfD = persistTag("2.5D");
+        Tag puzzle = persistTag("Puzzle");
+        Game a = gameRepository.findByAppid(A).orElseThrow();
+        Game b = gameRepository.findByAppid(B).orElseThrow();
+        link(a, twoHalfD);
+        link(a, puzzle);
+        link(b, twoHalfD);
+        em.flush();
+
+        List<Game> singleTag = gameRepository.findMatchByQualityFiltered(0, null, null, null, false, false, SENTINEL,
+                List.of(-1L), 0, false, SENTINEL, List.of("2.5D"), 1, false, false, false, false, 2000, 90, 50);
+        assertThat(ids(singleTag)).containsExactlyInAnyOrder(A, B);
+
+        List<Game> bothTagsQuality = gameRepository.findMatchByQualityFiltered(0, null, null, null, false, false, SENTINEL,
+                List.of(-1L), 0, false, SENTINEL, List.of("2.5D", "Puzzle"), 2, false, false, false, false, 2000, 90, 50);
+        assertThat(ids(bothTagsQuality)).containsExactly(A);
+
+        List<Game> bothTagsNearest = gameRepository.findMatchNearestFiltered(qNear, 0, null, null, null, false, false, SENTINEL,
+                List.of(-1L), 0, false, SENTINEL, List.of("2.5D", "Puzzle"), 2, false, false, false, false, 2000, 90, 50);
+        assertThat(ids(bothTagsNearest)).containsExactly(A);
     }
 }

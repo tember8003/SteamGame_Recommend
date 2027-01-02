@@ -46,6 +46,10 @@ export function describeReason(item: ExplanationItem, t: TFunction): string | nu
     }
     case 'MOOD_MATCH':
       return t('explain.reason.moodMatch')
+    case 'TAG_MATCH': {
+      const tags = Array.isArray(p.tags) ? p.tags.filter((tag): tag is string => typeof tag === 'string' && tag.trim().length > 0).slice(0, 3) : []
+      return tags.length ? t('explain.reason.tagMatch', { tags: tags.join(', ') }) : null
+    }
     default:
       return null
   }
@@ -64,6 +68,8 @@ export function describeCaveat(item: ExplanationItem, t: TFunction): string | nu
       return t('explain.caveat.moodUnavailable')
     case 'REVIEW_RELAXED':
       return t('explain.caveat.reviewRelaxed')
+    case 'TAGS_RELAXED':
+      return t('explain.caveat.tagsRelaxed')
     default:
       return null
   }

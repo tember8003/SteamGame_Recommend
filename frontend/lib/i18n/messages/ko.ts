@@ -98,6 +98,7 @@ export const ko: Messages = {
         plain: "평가 좋음",
       },
       moodMatch: "분위기에 맞음",
+      tagMatch: "요청한 태그 일치: {tags}",
       onSale: "지금 {pct}% 할인 중",
       hiddenGem: "숨은 명작: 리뷰는 적지만 평가가 높음",
     },
@@ -107,6 +108,7 @@ export const ko: Messages = {
       salePriceBudgetGeneric: "세일가로만 예산 안",
       moodUnavailable: "분위기를 못 맞춰 평가 높은 순으로 보여줌",
       reviewRelaxed: "결과를 채우려 리뷰 기준을 낮춤",
+      tagsRelaxed: "결과를 채우려 태그 조건을 완화함",
     },
   },
   match: {

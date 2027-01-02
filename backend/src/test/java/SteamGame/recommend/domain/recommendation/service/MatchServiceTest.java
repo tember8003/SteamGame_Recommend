@@ -196,6 +196,63 @@ class MatchServiceTest {
     }
 
     @Test
+    void includeTagsKeptThroughStrictTiersAndRelaxedInFourthTierWithMoodReuse() {
+        // 1~3차까지 includeTags 를 유지하고, 그래도 모자랄 때만 4차에서 includeTags 를 풀어 mood 벡터를 재사용해 채운다
+        RecommendationCriteria criteria = RecommendationCriteria.builder()
+                .review(500)
+                .budgetCents(2000)
+                .moodText("편안한")
+                .includeTags(List.of("2.5D", "Puzzle"))
+                .excludeTags(List.of("Horror"))
+                .build();
+        when(resolver.resolve(any())).thenReturn(criteria);
+        when(embed.embed("편안한")).thenReturn(new float[]{1f});
+        when(gameService.matchNearestPool(any(), any(), anyInt()))
+                .thenReturn(pool(1, 10L), pool(3, 500L));
+        when(gameService.matchQualityPool(any(), anyInt()))
+                .thenReturn(pool(1, 20L), List.of());
+
+        MatchResultDTO r = service.recommend(new MatchRequestDTO());
+
+        assertThat(r.games()).hasSize(4);
+        assertThat(r.shortfall()).isFalse();
+        // 임베딩 호출은 한 번만 하고 4차 완화에서 재사용한다
+        verify(embed, times(1)).embed("편안한");
+
+        ArgumentCaptor<RecommendationCriteria> nearestCaptor = ArgumentCaptor.forClass(RecommendationCriteria.class);
+        verify(gameService, times(2)).matchNearestPool(any(), nearestCaptor.capture(), anyInt());
+        assertThat(nearestCaptor.getAllValues().get(0).getIncludeTags()).containsExactly("2.5D", "Puzzle");
+        assertThat(nearestCaptor.getAllValues().get(1).getIncludeTags()).isEmpty();
+        assertThat(nearestCaptor.getAllValues().get(1).getBudgetCents()).isEqualTo(2000);
+        assertThat(nearestCaptor.getAllValues().get(1).getExcludeTags()).containsExactly("Horror");
+
+        // 1차(0번)와 2차(1번)는 TAGS_RELAXED 가 없고, 4차로 채운 2,3번에만 TAGS_RELAXED 가 붙는다
+        assertThat(codes(r.explanations().get(0).caveats())).doesNotContain("TAGS_RELAXED");
+        assertThat(codes(r.explanations().get(1).caveats())).doesNotContain("TAGS_RELAXED");
+        assertThat(codes(r.explanations().get(2).caveats())).contains("TAGS_RELAXED");
+        assertThat(codes(r.explanations().get(3).caveats())).contains("TAGS_RELAXED");
+    }
+
+    @Test
+    void includeTagsNotRelaxedWhenFirstTierAlreadyFillsNeed() {
+        RecommendationCriteria criteria = RecommendationCriteria.builder()
+                .moodText("편안한")
+                .includeTags(List.of("2.5D"))
+                .build();
+        when(resolver.resolve(any())).thenReturn(criteria);
+        when(embed.embed("편안한")).thenReturn(new float[]{1f});
+        when(gameService.matchNearestPool(any(), any(), anyInt())).thenReturn(pool4());
+
+        MatchResultDTO r = service.recommend(new MatchRequestDTO());
+
+        assertThat(r.games()).hasSize(4);
+        verify(gameService, times(1)).matchNearestPool(any(), any(), anyInt());
+        verify(gameService, never()).matchQualityPool(any(), anyInt());
+        assertThat(r.explanations()).allSatisfy(e ->
+                assertThat(codes(e.caveats())).doesNotContain("TAGS_RELAXED"));
+    }
+
+    @Test
     void reviewsAreLoadedOnceOnlyForSelectedGames() {
         // 샘플링이 리뷰를 읽지 않으므로 풀 전체가 아니라 최종 선택된 게임의 리뷰만 한 번에 조회해야 한다
         when(resolver.resolve(any())).thenReturn(emptyCriteria());

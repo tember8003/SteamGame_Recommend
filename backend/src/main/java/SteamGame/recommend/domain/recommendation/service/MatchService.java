@@ -93,7 +93,11 @@ public class MatchService {
         int need = props.getResultSize();
         int poolK = props.getCandidatePoolK();
 
-        Pool initialPool = resolvePool(criteria, poolK);
+        // 임베딩은 요청당 최대 한 번만 호출해 1차와 4차(태그 완화)에서 재사용한다
+        float[] moodVec = (!criteria.isEmpty() && criteria.hasMood())
+                ? embeddingService.embed(criteria.getMoodText())
+                : null;
+        Pool initialPool = resolvePool(criteria, poolK, moodVec);
 
         float[] taste = resolveTasteVector(req.getClientId());
         List<Selected> selected = sample(initialPool.games(), need, initialPool.moodPath(), taste);
@@ -106,14 +110,25 @@ public class MatchService {
         if (selected.size() < need) {
             RecommendationCriteria expanded = withExcludeAndReview(criteria, criteria.getReview(), mergeExclude(criteria.getExcludeAppids(), pickedAppids));
             List<Game> topupPool = gameService.matchQualityPool(expanded, poolK);
-            selected = appendTopup(selected, topupPool, pickedAppids, need, false);
+            selected = appendTopup(selected, topupPool, pickedAppids, need, false, false, false);
         }
 
         if (selected.size() < need) {
             int relaxedReview = Math.min(criteria.getReview(), REVIEW_RELAX_FLOOR);
             RecommendationCriteria relaxed = withExcludeAndReview(criteria, relaxedReview, mergeExclude(criteria.getExcludeAppids(), pickedAppids));
             List<Game> relaxedPool = gameService.matchQualityPool(relaxed, poolK);
-            selected = appendTopup(selected, relaxedPool, pickedAppids, need, true);
+            selected = appendTopup(selected, relaxedPool, pickedAppids, need, false, true, false);
+        }
+
+        // 포함 태그 때문에 3차까지 채우지 못했을 때만 포함 태그를 풀고 나머지 하드필터는 유지해 채운다
+        if (selected.size() < need && criteria.hasIncludeTags()) {
+            RecommendationCriteria tagRelaxed = criteria.toBuilder()
+                    .includeTags(List.of())
+                    .excludeAppids(mergeExclude(criteria.getExcludeAppids(), pickedAppids))
+                    .build();
+            Pool tagRelaxedPool = resolvePool(tagRelaxed, poolK, moodVec);
+            selected = appendTopup(selected, tagRelaxedPool.games(), pickedAppids, need,
+                    tagRelaxedPool.moodPath(), false, true);
         }
 
         boolean shortfall = selected.size() < need;
@@ -131,17 +146,14 @@ public class MatchService {
     }
 
     // 빈 요청은 popular, 그 외엔 분위기 임베딩 최근접이 되면 nearest, 안 되면 quality 로 감
-    private Pool resolvePool(RecommendationCriteria criteria, int poolK) {
+    private Pool resolvePool(RecommendationCriteria criteria, int poolK, float[] moodVec) {
         if (criteria.isEmpty()) {
             return new Pool(gameService.matchQualityPool(criteria, poolK), false);
         }
-        if (criteria.hasMood()) {
-            float[] qvec = embeddingService.embed(criteria.getMoodText());
-            if (qvec != null) {
-                List<Game> nearest = gameService.matchNearestPool(qvec, criteria, poolK);
-                if (!nearest.isEmpty()) {
-                    return new Pool(nearest, true);
-                }
+        if (criteria.hasMood() && moodVec != null) {
+            List<Game> nearest = gameService.matchNearestPool(moodVec, criteria, poolK);
+            if (!nearest.isEmpty()) {
+                return new Pool(nearest, true);
             }
         }
         return new Pool(gameService.matchQualityPool(criteria, poolK), false);
@@ -158,7 +170,7 @@ public class MatchService {
 
         List<Selected> result = new ArrayList<>();
         for (Game game : chosen) {
-            result.add(new Selected(game, moodPath, false));
+            result.add(new Selected(game, moodPath, false, false));
         }
         return result;
     }
@@ -230,16 +242,16 @@ public class MatchService {
         return matches;
     }
 
-    // 후보에서 아직 안 뽑힌 appid 만 need 에 닿을 때까지 채워 넣음, moodPath 는 topup 경로라 항상 거짓임
+    // 후보에서 아직 안 뽑힌 appid 만 need 에 닿을 때까지 채워 넣음
     private List<Selected> appendTopup(List<Selected> current, List<Game> candidates, Set<Long> pickedAppids,
-                                        int need, boolean reviewRelaxed) {
+                                        int need, boolean moodPath, boolean reviewRelaxed, boolean tagsRelaxed) {
         List<Selected> updated = new ArrayList<>(current);
         for (Game game : candidates) {
             if (updated.size() >= need) {
                 break;
             }
             if (pickedAppids.add(game.getAppid())) {
-                updated.add(new Selected(game, false, reviewRelaxed));
+                updated.add(new Selected(game, moodPath, reviewRelaxed, tagsRelaxed));
             }
         }
         return updated;
@@ -312,7 +324,8 @@ public class MatchService {
             games.add(GameMapper.convertToSteamDTO(game));
             reviews.add(review != null ? GameMapper.convertToReviewDTO(review) : new ReviewResponseDTO());
             String likedGameName = tasteMatches.get(game.getAppid());
-            explanations.add(explanationBuilder.build(game, review, tags, criteria, s.moodPath(), rank, s.reviewRelaxed(), likedGameName));
+            explanations.add(explanationBuilder.build(game, review, tags, criteria, s.moodPath(), rank,
+                    s.reviewRelaxed(), s.tagsRelaxed(), likedGameName));
             rank++;
         }
 
@@ -323,7 +336,7 @@ public class MatchService {
     private record Pool(List<Game> games, boolean moodPath) {
     }
 
-    // 게임 한 건과 그 출처 플래그(분위기 경로, 리뷰 완화 여부)를 함께 들고 다니기 위한 내부 표현임
-    private record Selected(Game game, boolean moodPath, boolean reviewRelaxed) {
+    // 게임 한 건과 그 출처 플래그(분위기 경로, 리뷰 완화, 태그 완화 여부)를 함께 들고 다니기 위한 내부 표현임
+    private record Selected(Game game, boolean moodPath, boolean reviewRelaxed, boolean tagsRelaxed) {
     }
 }

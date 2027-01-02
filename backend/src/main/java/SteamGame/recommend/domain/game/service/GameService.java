@@ -170,9 +170,14 @@ public class GameService {
         boolean excludedCheck = c.getExcludeTags() != null && !c.getExcludeTags().isEmpty();
         List<String> excludedTag = (c.getExcludeTags() != null) ? c.getExcludeTags() : Collections.emptyList();
 
+        List<String> distinctIncludeTags = distinctIncludeTags(c.getIncludeTags());
+        int includeTagCount = distinctIncludeTags.size();
+        // 포함 태그가 없으면 sentinel 로 IN() 문법 오류를 피한다
+        List<String> includeTags = includeTagCount == 0 ? List.of("__none__") : distinctIncludeTags;
+
         return gameRepository.findMatchNearestFiltered(qLiteral, c.getReview(), c.getKorean(), c.getFree(),
                 c.getBudgetCents(), c.getBudgetCurrency() == GamePrice.Currency.KRW, requireCoop, coopTags,
-                excludeList, excludeCount, excludedCheck, excludedTag,
+                excludeList, excludeCount, excludedCheck, excludedTag, includeTags, includeTagCount,
                 c.isOnSale(), c.getCurrency() == GamePrice.Currency.KRW, c.isDeckOk(), c.isHiddenGem(),
                 MatchConstants.HIDDEN_GEM_MAX_REVIEWS, MatchConstants.HIDDEN_GEM_MIN_POSITIVE, poolK);
     }
@@ -191,11 +196,28 @@ public class GameService {
         boolean excludedCheck = c.getExcludeTags() != null && !c.getExcludeTags().isEmpty();
         List<String> excludedTag = (c.getExcludeTags() != null) ? c.getExcludeTags() : Collections.emptyList();
 
+        List<String> distinctIncludeTags = distinctIncludeTags(c.getIncludeTags());
+        int includeTagCount = distinctIncludeTags.size();
+        List<String> includeTags = includeTagCount == 0 ? List.of("__none__") : distinctIncludeTags;
+
         return gameRepository.findMatchByQualityFiltered(c.getReview(), c.getKorean(), c.getFree(),
                 c.getBudgetCents(), c.getBudgetCurrency() == GamePrice.Currency.KRW, requireCoop, coopTags,
-                excludeList, excludeCount, excludedCheck, excludedTag,
+                excludeList, excludeCount, excludedCheck, excludedTag, includeTags, includeTagCount,
                 c.isOnSale(), c.getCurrency() == GamePrice.Currency.KRW, c.isDeckOk(), c.isHiddenGem(),
                 MatchConstants.HIDDEN_GEM_MAX_REVIEWS, MatchConstants.HIDDEN_GEM_MIN_POSITIVE, poolK);
+    }
+
+    // SQL 의 COUNT(DISTINCT ti.name) = :includeTagCount 가 중복 태그 때문에 어긋나지 않게 미리 중복과 공백을 제거한다
+    private List<String> distinctIncludeTags(List<String> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        return raw.stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .distinct()
+                .toList();
     }
 
     public List<ReviewResponseDTO> ResponseList(List<SteamAppDTO> games){

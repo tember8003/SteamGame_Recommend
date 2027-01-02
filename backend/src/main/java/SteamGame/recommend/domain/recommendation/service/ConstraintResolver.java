@@ -91,7 +91,12 @@ public class ConstraintResolver {
         }
 
         String moodText = combineMoodText(req.getMoodTags(), parsedMoodText(parsed));
+        // 파싱이 실패하거나 전 필드가 비어 있을 때는 원문을 분위기로 써서 무관한 인기 풀로 떨어지는 일을 막는다
+        if (moodText.isBlank() && rawText != null && !rawText.isBlank() && (nlParseFailed || isEmpty(parsed))) {
+            moodText = rawText.trim();
+        }
         List<String> excludeTags = combineExcludeTags(req.getExcludeTags(), parsedExcludeTags(parsed));
+        List<String> includeTags = resolveIncludeTags(parsedIncludeTags(parsed), excludeTags);
 
         return RecommendationCriteria.builder()
                 .players(players)
@@ -102,6 +107,7 @@ public class ConstraintResolver {
                 .deckOk(Boolean.TRUE.equals(req.getDeckOk()))
                 .hiddenGem(Boolean.TRUE.equals(req.getHiddenGem()))
                 .moodText(moodText)
+                .includeTags(includeTags)
                 .excludeTags(excludeTags)
                 .review(req.getReview())
                 .korean(req.getKorean())
@@ -130,6 +136,18 @@ public class ConstraintResolver {
         return new ArrayList<>(merged);
     }
 
+    // 포함 태그와 제외 태그가 겹치면 안전을 위해 제외를 우선해 포함 목록에서 뺀다
+    private List<String> resolveIncludeTags(List<String> parsedTags, List<String> excludeTags) {
+        if (parsedTags == null || parsedTags.isEmpty()) {
+            return List.of();
+        }
+        LinkedHashSet<String> kept = new LinkedHashSet<>(parsedTags);
+        if (excludeTags != null) {
+            kept.removeAll(excludeTags);
+        }
+        return new ArrayList<>(kept);
+    }
+
     private Integer parsedPlayers(ParsedConstraints parsed) {
         return parsed == null ? null : parsed.players();
     }
@@ -147,16 +165,22 @@ public class ConstraintResolver {
         return parsed == null ? null : parsed.moodText();
     }
 
+    private List<String> parsedIncludeTags(ParsedConstraints parsed) {
+        return parsed == null ? null : parsed.includeTags();
+    }
+
     private List<String> parsedExcludeTags(ParsedConstraints parsed) {
         return parsed == null ? null : parsed.excludeTags();
     }
 
     // 모든 필드가 비면 추출이 사실상 실패한 것으로 보고 캐시에서 제외한다, 일시적 실패가 캐시에 박히는 것을 막는 목적임
     private boolean isEmpty(ParsedConstraints p) {
-        return p.players() == null
+        return p == null
+                || (p.players() == null
                 && p.budgetUsd() == null
                 && p.needsCoop() == null
                 && (p.moodText() == null || p.moodText().isBlank())
-                && (p.excludeTags() == null || p.excludeTags().isEmpty());
+                && (p.includeTags() == null || p.includeTags().isEmpty())
+                && (p.excludeTags() == null || p.excludeTags().isEmpty()));
     }
 }

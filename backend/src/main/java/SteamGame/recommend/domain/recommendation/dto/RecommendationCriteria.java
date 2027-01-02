@@ -20,6 +20,7 @@ public class RecommendationCriteria {
     private boolean deckOk;
     private boolean hiddenGem;
     private String moodText;
+    private List<String> includeTags;
     private List<String> excludeTags;
     private int review;
     private Boolean korean;
@@ -31,9 +32,12 @@ public class RecommendationCriteria {
     public boolean needsCoop() { return players != null && players >= 2; }
     // 분위기 텍스트가 있으면 임베딩 경로를 탐
     public boolean hasMood() { return moodText != null && !moodText.isBlank(); }
+    // 요청에서 추출한 포함 태그가 있으면 SQL 태그 필터를 건다
+    public boolean hasIncludeTags() { return includeTags != null && !includeTags.isEmpty(); }
     // 하드 제약이 하나도 없으면 빈 요청으로 봄
     public boolean isEmpty() {
         return !hasMood() && budgetCents == null && !needsCoop()
+                && !hasIncludeTags()
                 && (excludeTags == null || excludeTags.isEmpty());
     }
 }
