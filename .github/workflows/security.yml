@@ -46,7 +46,7 @@ jobs:
             --output cli --output sarif --output-file-path console,checkov.sarif
 
       - if: always()
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: checkov.sarif
           category: checkov
@@ -68,7 +68,7 @@ jobs:
             hadolint --no-fail --format sarif backend/Dockerfile ml/tag_embedding/Dockerfile > hadolint.sarif
 
       - if: always()
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: hadolint.sarif
           category: hadolint
@@ -91,7 +91,7 @@ jobs:
             --format sarif --output trivy-fs.sarif .
 
       - if: always()
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
@@ -157,7 +157,7 @@ jobs:
             --format sarif --output trivy-image.sarif "$target"
 
       - if: always()
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-image.sarif
           category: trivy-image
@@ -179,7 +179,7 @@ jobs:
             semgrep scan --config p/default --metrics=off --sarif --output semgrep.sarif
 
       - if: always()
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: semgrep.sarif
           category: semgrep
