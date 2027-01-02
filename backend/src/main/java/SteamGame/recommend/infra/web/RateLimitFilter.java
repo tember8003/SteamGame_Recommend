@@ -33,6 +33,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             Map.entry("/api/recommend/feedback", "feedback"),
             Map.entry("/api/recommend/match", "match"),
             Map.entry("/api/metrics/dashboard", "metrics"),
+            Map.entry("/api/metrics/explorer", "metrics"),
             Map.entry("/api/metrics/status", "metrics"),
             Map.entry("/api/taste/result", "taste-result"),
             Map.entry("/api/taste/recommend", "taste-recommend"),
@@ -78,14 +79,18 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (POST_ONLY_PATHS.contains(path) && !"POST".equalsIgnoreCase(request.getMethod())) {
             return true;
         }
-        return !PATH_TO_KEY.containsKey(path);
+        return endpointKey(path) == null;
+    }
+
+    private String endpointKey(String path) {
+        return path.startsWith("/api/metrics/games/") ? "metrics" : PATH_TO_KEY.get(path);
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        String endpointKey = PATH_TO_KEY.get(PATH_HELPER.getLookupPathForRequest(request));
+        String endpointKey = endpointKey(PATH_HELPER.getLookupPathForRequest(request));
         RateLimitProperties.Limit limit = props.getEndpoints().get(endpointKey);
         if (limit == null) { // 설정 누락 시 제한 없이 통과함
             filterChain.doFilter(request, response);

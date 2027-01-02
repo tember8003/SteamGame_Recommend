@@ -2,12 +2,13 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import MetricsPage from './page';
-import { fetchDashboard, fetchStatus, DashboardAuthError } from './api';
+import { fetchDashboard, fetchStatus, fetchExplorer, DashboardAuthError } from './api';
 import type { Dashboard, Ops, Status } from './types';
 
 vi.mock('./api', () => ({
   fetchDashboard: vi.fn(),
   fetchStatus: vi.fn(),
+  fetchExplorer: vi.fn(),
   DashboardAuthError: class extends Error {},
 }));
 
@@ -93,6 +94,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', window.location.pathname);
   vi.mocked(fetchDashboard).mockReset();
   vi.mocked(fetchStatus).mockReset();
+  vi.mocked(fetchExplorer).mockReset().mockRejectedValue(new Error('offline'));
 });
 
 afterEach(() => { cleanup(); });
@@ -1357,5 +1359,125 @@ describe('MetricsPage token check', () => {
     expect(await screen.findByText('지표를 불러오지 못했습니다')).toBeInTheDocument();
     expect(dashboardMenu()).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});
+
+describe('운영 대시보드', () => {
+  beforeEach(() => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
+  });
+
+  it('기존 상태 카드와 오늘 지표, 요약을 차트보다 먼저 보여 준다', async () => {
+    vi.mocked(fetchStatus).mockResolvedValue(statusWithOps);
+    render(<MetricsPage />);
+    const chart = await screen.findByLabelText('방문과 완료 추이');
+    const cards = screen.getByLabelText('상태 카드');
+    const today = screen.getByLabelText('오늘');
+    const summary = screen.getByLabelText('요약');
+    expect(cards.compareDocumentPosition(today) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(today.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(summary.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('개요에 추이와 기능 비중을 표시하고 같은 기간을 다시 조회한다', async () => {
+    render(<MetricsPage />);
+    expect(await screen.findByLabelText('방문과 완료 추이')).toBeInTheDocument();
+    expect(screen.getByLabelText('기능 선택 비중')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '일별 CSV' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '지표 새로고침' }));
+    await waitFor(() => expect(fetchDashboard).toHaveBeenCalledTimes(2));
+    expect(fetchStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('미관측과 재방문 0명을 구분하고 최대 감소 구간을 표시한다', async () => {
+    vi.mocked(fetchExplorer).mockResolvedValue({
+      tags: [], flows: [], matrix: [],
+      cohorts: [{ date: '2026-11-04', visitors: 4, d1: 2, d3: 0, d7: null }], daily: [],
+      catalog: { mainGames: 10, indieGames: 3, geminiCovered: 8, gnnEligible: 8, gnnCovered: 6, bgeM3Covered: 10 },
+    });
+    render(<MetricsPage />);
+    await goTo('방문');
+    const table = await screen.findByRole('table', { name: '첫 방문일별 재방문율' });
+    for (const value of ['50%', '0%', '—']) expect(within(table).getByText(value)).toBeInTheDocument();
+    expect(fetchExplorer).toHaveBeenCalledWith('secret', '7d');
+    expect(screen.getAllByText(/가장 큰 감소/)).toHaveLength(2);
+  });
+
+  it('평가가 없어도 실제 노출과 클릭을 비교한다', async () => {
+    vi.mocked(fetchDashboard).mockResolvedValue({
+      ...sample,
+      recommendations: { totalImpressions: 10, topGames: [], contexts: [
+        { context: 'INPUT', impressions: 10, up: 0, down: 0, click: 2, upRate: 0 },
+      ] },
+    });
+    render(<MetricsPage />);
+    expect(await screen.findByLabelText('경로별 노출과 클릭')).toBeInTheDocument();
+    expect(screen.getByText(/좋아요와 싫어요 기록 없음/)).toBeInTheDocument();
+  });
+
+  it('탐색 집계가 거부되면 토큰과 표시 중인 데이터를 지운다', async () => {
+    vi.mocked(fetchExplorer).mockRejectedValue(new DashboardAuthError());
+    render(<MetricsPage />);
+    expect(await screen.findByText('토큰이 올바르지 않습니다')).toBeInTheDocument();
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+  });
+});
+
+describe('게임과 추천 엔진 탐색', () => {
+  beforeEach(() => {
+    localStorage.setItem(TOKEN_KEY, 'secret');
+    vi.mocked(fetchDashboard).mockResolvedValue(sample);
+    vi.mocked(fetchStatus).mockResolvedValue(sampleStatus);
+    vi.mocked(fetchExplorer).mockResolvedValue({
+      cohorts: [], daily: [],
+      catalog: { mainGames: 10, indieGames: 3, geminiCovered: 8, gnnEligible: 8, gnnCovered: 6, bgeM3Covered: 10 },
+      tags: [
+        { tag1: 'Action', tag2: 'Indie', sharedGames: 5, games1: 10, games2: 8 },
+        { tag1: 'Indie', tag2: 'Puzzle', sharedGames: 3, games1: 8, games2: 4 },
+      ],
+      flows: [
+        { source: 'direct', feature: 'TASTE', outcome: 'TEST_COMPLETE', visitors: 2 },
+        { source: 'direct', feature: 'UNSELECTED', outcome: 'UNOBSERVED', visitors: 8 },
+      ],
+      matrix: [
+        { context: 'SIMILAR', source: 'GNN', impressions: 10, likes: 0, clicks: 2 },
+        { context: 'INPUT', source: 'UNKNOWN', impressions: 5, likes: 1, clicks: 0 },
+      ],
+    });
+  });
+
+  it('선택한 태그의 공동 게임 수를 보여 주고 행렬에서 미기록과 0을 구분한다', async () => {
+    render(<MetricsPage />);
+    await goTo('게임과 추천 엔진');
+    const select = await screen.findByLabelText('기준 태그');
+    fireEvent.change(select, { target: { value: 'Puzzle' } });
+    expect(screen.getByLabelText('연결 태그')).toHaveTextContent('Indie3개');
+    const matrix = screen.getByLabelText('추천 경로별 엔진 반응');
+    expect(matrix).toHaveTextContent('출처 미기록');
+    fireEvent.click(screen.getByRole('button', { name: '클릭률' }));
+    expect(matrix).toHaveTextContent('20%');
+    expect(matrix).toHaveTextContent('0%');
+    expect(matrix).toHaveTextContent('—');
+    expect(window.location.hash).toBe('#explorer');
+  });
+
+  it('첫 방문 흐름에서 기능 미선택을 제외할 수 있고 취향과 최근 활동을 보여 준다', async () => {
+    window.history.replaceState(null, '', '#explorer');
+    render(<MetricsPage />);
+    expect(await screen.findByText('방문자 10명')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('기능 선택자만'));
+    expect(screen.getByText('방문자 2명')).toBeInTheDocument();
+    expect(screen.getByLabelText('취향 테스트 4축 분포')).toBeInTheDocument();
+    expect(screen.getByLabelText('최근 활동')).toHaveTextContent('분석 완료');
+  });
+
+  it('집계 실패 시 재시도를 제공한다', async () => {
+    vi.mocked(fetchExplorer).mockRejectedValueOnce(new Error('down'));
+    render(<MetricsPage />);
+    await goTo('게임과 추천 엔진');
+    fireEvent.click(await screen.findByRole('button', { name: '재시도' }));
+    expect(await screen.findByLabelText('기준 태그')).toBeInTheDocument();
   });
 });

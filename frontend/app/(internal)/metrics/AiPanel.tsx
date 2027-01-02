@@ -1,3 +1,4 @@
+import { AiCharts } from './Operations';
 import styles from './dashboard.module.css';
 import {
   aiOutcomeLabel, aiProviderLabel, aiPurposeLabel, circuitLabel, circuitStateLabel, num,
@@ -43,6 +44,7 @@ export default function AiPanel({ ops, warnings }: { ops: Ops | null | undefined
         <p className={styles.note}>서버가 운영 지표를 보내지 않았습니다</p>
       ) : (
         <>
+          <AiCharts rows={ops.ai.week} />
           <div className={styles.two}>
             <section className={styles.card} aria-label="제공자별 오늘">
               <h3>제공자별 오늘</h3>
@@ -55,7 +57,8 @@ export default function AiPanel({ ops, warnings }: { ops: Ops | null | undefined
                       <td className={styles.nowrap} title={p.provider}>{aiProviderLabel(p.provider)}</td>
                       <td>{num(p.callsToday)}</td>
                       <td>{p.dailyLimit === null ? '-' : num(p.dailyLimit)}</td>
-                      <td>{p.usedPercent === null ? '설정 안 함' : `${p.usedPercent}%`}</td>
+                      <td>{p.usedPercent !== null && <progress aria-label={p.provider + ' 한도'} value={p.usedPercent} max={100} />}
+                        {p.usedPercent === null ? '설정 안 함' : `${p.usedPercent}%`}</td>
                     </tr>
                   ))}
                 </tbody>

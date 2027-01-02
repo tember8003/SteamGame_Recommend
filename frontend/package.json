@@ -13,6 +13,7 @@
     "@seed-design/css": "^3.6.1",
     "@seed-design/react": "^3.6.1",
     "cytoscape": "^3.34.0",
+    "echarts": "^6.1.0",
     "next": "16.4.6",
     "react": "19.2.4",
     "react-dom": "19.2.4",

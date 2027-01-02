@@ -5,6 +5,8 @@ import SteamGame.recommend.config.SecurityConfig;
 import SteamGame.recommend.controller.MetricsController;
 import SteamGame.recommend.domain.metrics.dto.MetricsStatusDTO;
 import SteamGame.recommend.domain.metrics.service.MetricsDashboardService;
+import SteamGame.recommend.domain.metrics.service.MetricsExplorerService;
+import SteamGame.recommend.domain.metrics.repository.GameExplorerQueries;
 import SteamGame.recommend.domain.metrics.service.MetricsStatusService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,8 +31,34 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class RateLimitMetricsStatusTest {
 
     @Autowired MockMvc mvc;
+    @MockitoBean GameExplorerQueries games;
+    @MockitoBean MetricsExplorerService explorerService;
     @MockitoBean MetricsDashboardService dashboardService;
     @MockitoBean MetricsStatusService statusService;
+
+    @Test
+    void gameQueriesRequireTokenAndShareTheMetricsLimit() throws Exception {
+        for (String path : List.of("search?q=Portal", "1", "1/compare", "1/neighbors", "1/relationship/2")) {
+            mvc.perform(get("/api/metrics/games/" + path)).andExpect(status().isUnauthorized());
+        }
+        org.mockito.Mockito.verifyNoInteractions(games);
+        for (int i = 0; i < 30; i++) {
+            mvc.perform(get("/api/metrics/games/1/compare").header("X-Metrics-Token", "secret")
+                    .with(req -> { req.setRemoteAddr("10.4.0.8"); return req; }))
+                    .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+        }
+        mvc.perform(statusFrom("10.4.0.8")).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void explorerSharesMetricsLimit() throws Exception {
+        for (int i = 0; i < 30; i++) {
+            mvc.perform(get("/api/metrics/explorer").header("X-Metrics-Token", "secret")
+                    .with(req -> { req.setRemoteAddr("10.4.0.2"); return req; }))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(statusFrom("10.4.0.2")).andExpect(status().isTooManyRequests());
+    }
 
     private MockHttpServletRequestBuilder statusFrom(String ip) {
         return get("/api/metrics/status")
